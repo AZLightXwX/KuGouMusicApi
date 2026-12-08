@@ -3682,11 +3682,7 @@ curl -X POST http://127.0.0.1:3000/comment/album/send \
 
 ### 验证码 - 获取验证码格式
 
-说明：碰到错误码 20028 时，可调用该接口获取验证码的格式。
-
-**必选参数：**
-
-`eventid`：当请求出现错误码为 20028 时，一般会返回
+说明：碰到错误码 20028 时，可调用该接口获取验证码的格式（事件 ID 一般在返回体 `ssaCode` 或响应头 `ssa-code` 中，实测官方风控以 `ssa-code` 响应头为准）。
 
 **接口地址：** `/get/verify/info`
 
@@ -3694,23 +3690,105 @@ curl -X POST http://127.0.0.1:3000/comment/album/send \
 
 ### 验证码 - 验证验证码格式
 
-说明：通过验证码后通过该请求验证。（目前仅实现了腾讯验证码，其他的没碰到）
+说明：通过验证码后通过该请求验证。提交参数 `v_type` 由 `/get/verify/info` 决定，不同 `v_type` 结构不同：
 
-**必选参数：**
+| v_type | 验证方式 | 提交参数 |
+| --- | --- | --- |
+| 16 | 绑定 QQ | `openid`、`access_token`（third_appid 默认随平台取 205141/101706348） |
+| 18 | 绑定微信 | `third_code`（微信授权 code；openid/access_token 默认传 `-`） |
+| 23 | 腾讯验证码（滑块/点选） | `verifycode`（`KGCodeTX\|{ticket,randstr,txappid}`） |
+| 32 | 手机验证码 | `verifycode`（短信 code） |
+| 22 / 34 | 活体 / 人脸 | 暂不支持，提交会返回 `VERIFY_NOT_SUPPORTED` |
 
-`eventid`：当请求出现错误码为 20028 时，一般会返回
+公共参数：`eventid`（必选）、`v_type`（必选）、`sessionid`（get_verify_info 下发，绑定向验证必带）、`sid`/`edt`（通过 wasm 或 `util/generate_simulate` 获取，可查看 `public/sid_edt_generator.html`）、`platid`（默认 2）。
 
-`v_type`：`/get/verify/info` 下获取
+**v_type=16/18 载荷结构（对齐官方 H5 验证页 `apps/verify/dist` bundle 的 `apiService.verify_user_info`）**：
 
-`verifycode`：通过滑块验证码等获取
+- `v_type=16`（QQ）明文：`openid`、`third_appid`、`verify_data`（Cookie 式授权串 `qq_openid=X;qq_token=Y;qq_clientid=205141`）；密文信封（AES+RSA，`params`/`pk`）：`access_token`、`token`
+- `v_type=18`（微信）明文：`openid="-"`、`third_appid`、`verify_data`（`wechat_openid=-;wechat_token=-;wechat_appid=wx79f2c4418704b4f8;wechat_code=<code>`）；密文信封：`access_token="-"`、`third_code`、`token`
 
-`sid`：通过 wasm 获取，具体可查看 `public\login_captcha.html`
+即 `third_code`/`access_token`/`token` **不在明文字段里，必须放进 `params`（AES）+`pk`（RSA）信封**——直接平传会返回 `20010`（参数错误）。`sessionid` 对所有类型都建议带上。
 
-`edt`：同上
+**重要：`/verify/user/info` 返回成功 ≠ 业务接口放行**。官方客户端（APK `com/kugou/common/useraccount/s.java` 的 SsaDelegate、H5 `verifyResFun→pushVerifyResultToClient`）在验证成功后，会用**提交时使用的 `verify_data`** 构造 `VerifyData` 请求头，随**原业务请求重试**才会放行：`vde=0` 时头值即授权串原文；`vde=1` 时头值为 `params=AES(verify_data);pk=RSA({clienttime_ms,key})` 双层封装。只提交验证而不带头重试，原接口会再次返回 20028（eventid 不变属正常现象——事件是账号级的）。
+
+- 库模式：`api.verify_session().request(...)` 已自动完成「验证 + 带头重试」；票据在 `session.getState().verifyData` / `verifyDataHeader`
+- 手动/页面模式：验证成功后 `/verify/user/info` 响应体新增 `verifyData` 字段（提交时构造的授权串），用 `/verify/header?verify_data=...&vde=...` 可得 `VerifyData` 头值（`verifySlide.html` 成功后面板已自动展示，可一键复制）
+
+**多验证方式（v_type_list）**：`/get/verify/info` 可能返回 `v_type`（默认项）+ `v_type_list`（全部可选，如 `[32, 18]`）+ `partnerid_map`（如 `{qq:1, phone:-1, wx:36}`）+ `vde`（verify_data 是否需加密封装）。服务端接受的验证方式以 `v_type_list` 为准——**默认是 32 时也可以直接提交 18（微信）**，例如实测返回：
+
+```json
+{ "v_type": 32, "v_type_list": [32, 18], "partnerid_map": { "qq": 1, "phone": -1, "wx": 36 }, "vde": 1 }
+```
+
+此时走微信扫码（`v_type=18`）即可，无需等待默认值变化；`verify_session.runVerify(eventid, { vType: 18 })` 也支持自选（不在列表内会报错）。
 
 **接口地址：** `/verify/user/info`
 
 **调用例子：** `/verify/user/info?eventid=gz_tx_event_xxx&v_type=xx&verifycode=xxx&sid=xxx&edt=xxx`
+
+### 验证码 - 编程式验证会话（推荐）
+
+说明：`verify_session` 将「触发 20028 → 取验证类型 → 收集凭证 → 提交 → 携带 `VerifyData` 头重试原请求」编排为自动化流水线，行为对齐官方客户端。QQ / 微信授权**默认走二维码扫码**（复用 `/login/qq/qr/create|check`、`/login/wx/create|check`），也支持注入自定义 provider 或外部扫码后回填。
+
+```javascript
+const api = require('kugoumusicapi');
+
+const session = api.verify_session({
+  cookie: 'token=xxx;userid=xxx', // 也支持对象
+  onEvent: (e) => {
+    // e.type: 'qq.qr' / 'wx.qr' / 'verify.info' / 'verify.submit' / 'verify.success' ...
+    if (e.type === 'qq.qr' || e.type === 'wx.qr') console.log('渲染二维码', e.qrcode || e.qrcodeurl);
+  },
+});
+
+// 自动处理 20028 并重试
+const detail = await session.request('user_detail', {});
+```
+
+只跑验证流水线（自行拿到 eventid 时）：
+
+```javascript
+await session.runVerify('gz_tx_event_xxx');
+```
+
+外部 UI 自行扫码后回填（与内置轮询竞速）：
+
+```javascript
+// QQ：openid/access_token 由你的界面扫码获得
+session.supplyQQ({ openid, access_token });
+// 微信：传 code 由模块兑换 openid/access_token
+await session.supplyWX({ code });
+```
+
+自定义 provider（如接入打码平台，完全替代内置通道）：
+
+```javascript
+api.verify_session({
+  providers: {
+    captcha: async (ctx) => ({ verifycode: 'KGCodeTX|{...}' }),
+    sms: async (ctx) => ({ code: '123456' }),
+    qq: async (ctx) => ({ openid, access_token }),
+    wx: async (ctx) => ({ code }),
+  },
+});
+```
+
+错误处理：提交返回 `30710/30761/30762/30763/30764/34264` 会抛出 `VerifyBindError`（携带 `code`，可对照绑定冲突文案引导用户）；`verify_data` 字段语义以抓包为准，未确认前可用 `verifyDataHook` 外置。测试：`npm test`（node:test，mock 请求，无网络依赖）。
+
+### 验证码 - 网页验证页（verifySlide.html）
+
+说明：`public/verifySlide.html` 为零依赖验证页（同源 fetch，无需构建），输入/URL 传入 `eventid`（`?eventid=xxx`）后自动获取验证信息并按 `v_type` 分发：
+
+- `v_type=16`：生成 QQ 二维码（`/login/qq/qr/create`，PNG base64），轮询 `/login/qq/qr/check?...&login=false`（**注意：URL 传参 `login` 是字符串 `'false'`，服务端已做兼容**）等待扫码；扫码成功后直接拿到 `openid/access_token` 提交（不会把授权消耗为酷狗登录）。也支持手动回填 openid/access_token 提交。
+- `v_type=18`：生成微信二维码（`/login/wx/create`，JPEG base64 + `qrcodeurl`），轮询 `/login/wx/check?uuid=` 等待扫码；扫码确认后拿 `wx_code`，仅提交 `third_code`（openid/access_token 服务端默认取 `-`）。
+- `v_type=23/32`：腾讯验证码 / 短信验证码（原流程）。
+- 调试参数 `?force_vtype=16|18|23|32`：强制走指定分支，便于在拿不到对应类型真实 eventid 时演示/调试各流程。
+- 降级说明：页面依赖同目录 `fingerprint.js` 生成 sid/edt；若该脚本加载失败（404 或被隐私类扩展拦截），页面不再整体崩溃——QQ/微信扫码流程不依赖 sid/edt 可继续使用，23/32 会提示刷新重试。
+- 轮询机制：微信 `/login/wx/check` 是长连接（阻塞至状态变化，实测约 15s 返回 408；扫码确认时在途连接立即返回 405+code）。页面采用「一次在途、完成后再排下一次」的串行自调度轮询。**注意：轮询/验证/发码/二维码创建类动态端点已在 `server.js` 排除出 2 分钟响应缓存**（`noCachePaths`，用 `req.originalUrl` 判断——路由 handler 内 `req.url` 会被 Express 改写为 `/`），否则同一 URL 的第二次请求起全部命中缓存，表现为扫码确认后仍收到 408、验证变慢。重叠请求会互相消费确认事件（表现为确认后拿到 404 而 code 丢失），切勿改回 `setInterval` 并发轮询。`wx_errcode`：408=等待扫码、402=已扫码待确认、403=被拒绝、404=已失效/已被其他连接消费（不终止，服务端对确认后的 code 有 5 分钟缓存兜底）。
+- 手动流（curl/Reqable）重试：把 `VerifyData` 头加到原请求即可，`server.js` 路由层会将其透传给酷狗（不透传会导致「验证成功但接口仍 20028」）。
+- **注意**：同一个 uuid 不要同时被多个客户端（页面 + 脚本 + 多人）轮询，长连接确认事件只会推给一个连接。
+
+实测备注（verifyservice 真实返回）：`36001` = eventid 无效/已过期；`36024` = 「无效的验证类型」——实测用 `v_type=23` 的 eventid 提交 16/18 会返回 36024（服务端已识别 16/18 枚举，仅校验与当前验证会话类型不匹配）。**跑通 16/18 需要一个类型为 16/18 的验证会话**（触发场景：已登录账号进行「绑定第三方账号」且命中绑定验证），抓包时请注意这一路径。
 
 ### 听歌识曲
 
@@ -4578,6 +4656,40 @@ v1 端点专属：`svip_level` / `svip_score`（概念版成长等级/积分，�
 - 即使调用方自行去重，也建议按 `album_audio_id`（`mixId`）而非歌名去重，避免同名不同版本被误合并。
 
 > 该接口与 `/top/song`（5 Tab「新歌速递」，KMR）不是同一个接口：本接口无 Tab、无分页，每次返回一批新的推荐流。
+
+## 衍生项目改造清单（20028 验证全流程）
+
+**核心认知：验证是两阶段的**——① `/verify/user/info` 提交成功 ≠ 放行；② 原请求必须携带 `VerifyData` 头重试。只做第①步是衍生项目最常见的断点（表现为“验证成功但接口仍 20028”）。是否需要改造取决于项目是否要无人值守穿过 20028：
+
+- **完全不碰验证**（大多数场景，如拉歌单/搜索等不触发风控的接口）：无需改造。
+- **要自动化穿过验证**：按下面对号入座。
+
+### A. HTTP 消费型（前端/客户端 fetch 本服务，如 Electron/Web 项目）
+
+1. 触发判定用**响应头 `ssa-code`**（20028 的 body 不一定带 `error_code`/`ssaCode`）
+2. 重试必须带 `VerifyData` 头：值 = 验证响应体的 `verifyData` 字段经 `/verify/header?verify_data=...&vde=...` 构造（vde=1 为 `params/pk` 封装）；**所用服务端必须已含请求头透传**，否则头到不了酷狗
+3. 轮询/验证/发码/二维码创建类端点不能被任何中间层缓存（本服务已排除；自建代理需同步）
+4. 多验证方式：读 `v_type_list`（如 `[32,18]`）供用户切换，提交时用自选 `v_type`（服务端接受列表内任一值）
+5. 二维码：QQ 走 `login=false` 轮询（避免把授权烧成登录）；微信 `wx_code` 一次性，确认结果服务端有 5 分钟缓存兜底
+
+### B. 库模式消费型（`require('kugoumusicapi')`）
+
+1. 首选 `api.verify_session().request(...)`（自动完成两阶段）；自行拼装时遵守四要素：
+   - 提交带 `sessionid`（get_verify_info 下发）
+   - `third_code`/`access_token`/`token` 进 **AES+RSA 信封**（`params`/`pk`），不平传（平传=20010）
+   - `verify_data` 用 Cookie 式授权串（QQ: `qq_openid=X;qq_token=Y;qq_clientid=205141`；微信: `wechat_openid=-;wechat_token=-;wechat_appid=...;wechat_code=...`）
+   - 成功后**原请求带 `VerifyData` 头重试**
+2. v_type=16/18 需要 QQ/微信授权凭证：服务端无法独立完成 OAuth，用内置二维码通道或注入 provider
+3. 错误码：`20010`=参数结构错误；`36001`=eventid 过期；`36024`=v_type 不在该事件的 `v_type_list`；`30710/30761/30762/30763/30764/34264`=绑定冲突
+4. **一次「get_verify_info → 验证 → 重试」要在同一会话闭环内完成**，中途重新拉 info 会换 sessionid
+
+### C. Fork 型（整仓拷贝）
+
+需同步的关键文件（无新增依赖）：`server.js`（noCachePaths + `req.originalUrl` 判断 + `VerifyData` 透传）、`module/verify_user_info.js`（16/18 分支 + 票据回传）、`module/verify_header.js`、`module/verify_session.js`、`util/wx_openplat.js`、`util/request.js`（VerifyData 头）、`module/login_wx_check.js`（code 缓存）、`module/login_qq_qr_check.js`（`login=false`）、`public/verifySlide.html`。同步后跑 `npm test`（20 用例）。
+
+### D. 替代方案：托管给官方 H5
+
+`h5.kugou.com/apps/verify/dist/#/index/{eventid}/{b64(原url)}` 会自行完成验证方式选择与提交。但它依赖 App 内 JS bridge（`KgWebMobileCall`）做 QQ/微信授权，**纯浏览器/curl 场景走不通**；仅适合 App WebView 场景，且仍需自己实现 APK `SsaDelegate` 那套「收 `verify_data` → 带头重试」。
 
 ## License
 

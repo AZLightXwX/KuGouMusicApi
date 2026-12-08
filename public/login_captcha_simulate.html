@@ -213,7 +213,10 @@
       <a class="back-link" href="./index.html">← 返回首页</a>
     </div>
 
-    <script src="./fingerprint.js"></script>
+    <script
+      src="./fingerprint.js"
+      onerror="window.__fpLoadFailed = true; console.error('[login_captcha_simulate] fingerprint.js 加载失败（404 或被扩展拦截），sid/edt 将不可用')"
+    ></script>
     <script>
       /**
        * ============================================================
@@ -233,8 +236,18 @@
        * 5. 调用登录接口，若需要二次验证则展示验证码
        */
 
-      // 从 fingerprint.js 获取生成函数
-      const { generateWebGLHash, generateEDTData, encryptSid, hexToBase64, ri } = fingerprint;
+      // 从 fingerprint.js 获取生成函数（脚本加载失败时降级，避免 ReferenceError 中断整个页面）
+      const fingerprintLib = typeof fingerprint !== 'undefined' ? fingerprint : window.fingerprint || null;
+      let generateWebGLHash = null;
+      let generateEDTData = null;
+      let encryptSid = null;
+      let hexToBase64 = null;
+      let ri = null;
+      if (fingerprintLib) {
+        ({ generateWebGLHash, generateEDTData, encryptSid, hexToBase64, ri } = fingerprintLib);
+      } else {
+        console.error('[login_captcha_simulate] fingerprint.js 未加载：sid/edt 生成不可用，请刷新页面');
+      }
 
       // ========== DOM 元素引用 ==========
       const usernameInput = document.getElementById('username');
@@ -285,6 +298,12 @@
       loginBtn.addEventListener('click', async () => {
         const username = usernameInput.value;
         const password = passwordInput.value;
+
+        // fingerprint.js 未加载时无法生成 sid/edt，明确报错而非带着 undefined 硬跑
+        if (!encryptSid || !generateWebGLHash) {
+          alert('fingerprint.js 加载失败，无法生成验证指纹，请刷新页面或检查网络/隐私类扩展拦截');
+          return;
+        }
 
         // 从 cookie 中读取设备标识，不存在则默认 '0'
         // cookie 键名与 server.js 中注入的一致

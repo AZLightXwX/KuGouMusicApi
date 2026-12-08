@@ -315,8 +315,18 @@ async function consturctServer(moduleDefs) {
    *
    * 绕过缓存的方式：在请求 URL 后附加不同的 timestamp 参数，
    * 例如: /personal/fm?timestamp=1691256061923
+   *
+   * 动态端点不参与缓存（轮询/验证/发码/二维码创建）：
+   * 否则轮询类接口会拿到 2 分钟内的旧响应——典型症状是扫码确认后
+   * 前端数秒~数分钟内仍收到 wx_errcode:408（缓存命中），验证体验极差。
    */
-  app.use(cache('2 minutes', (_, res) => res.statusCode === 200));
+  const noCachePaths = ['/login/wx/check', '/login/qq/qr/check', '/login/wx/create', '/login/qq/qr/create', '/get/verify/info', '/verify/user/info', '/verify/header', '/captcha/sent'];
+  app.use(cache('2 minutes', (req, res) => {
+    // 注意：路由以 app.use(route, handler) 注册，进入 handler 后 req.url 被改写为 '/'，
+    // 因此这里必须用 req.originalUrl（永不被改写）判断动态端点，否则首个响应仍会被缓存。
+    const reqPath = (req.originalUrl || req.url || '').split('?')[0];
+    return res.statusCode === 200 && !noCachePaths.includes(reqPath);
+  }));
 
   /**
    * ============================================================
@@ -329,6 +339,10 @@ async function consturctServer(moduleDefs) {
   const moduleDefinitions = moduleDefs || (await getModulesDefinitions(path.join(__dirname, 'module'), {}));
 
   for (const moduleDef of moduleDefinitions) {
+    // 非标准模块（如 verify_session 工厂）：不作为 HTTP 路由注册，仅供编程式调用
+    if (typeof moduleDef.module?.__verifyFactory === 'boolean' && moduleDef.module.__verifyFactory) {
+      continue;
+    }
     /**
      * 为每个 API 模块注册路由处理器
      *
@@ -387,6 +401,13 @@ async function consturctServer(moduleDefs) {
             ip = ip.substring(7);
           }
           config.ip = ip;
+          // 透传客户端的 SSA 验证票据（VerifyData 头）：
+          // 手动流（curl/Reqable）验证成功后重试原请求时，头必须送到酷狗才会被放行，
+          // 否则路由层会把它丢掉，表现为「验证成功但接口仍 20028」。
+          const verifyDataHeader = req.headers['verifydata'] || req.headers['verify-data'];
+          if (verifyDataHeader) {
+            config.verifyDataHeader = verifyDataHeader;
+          }
           return createRequest(config);
         });
 

@@ -329,10 +329,14 @@ export interface GetVerifyInfoParams extends CommonParams {
 export interface VerifyUserInfoParams extends CommonParams {
   /** 验证事件 ID（必选） */
   eventid: string;
-  /** 验证类型：23 = 腾讯验证码，32 = 手机验证码 */
+  /**
+   * 验证类型：
+   * 16 = 绑定 QQ（授权信息）、18 = 绑定微信（授权信息）、
+   * 23 = 腾讯验证码、32 = 手机验证码（22 活体/34 人脸暂不支持）
+   */
   v_type?: number;
-  /** 验证码数据（必选） */
-  verifycode: string;
+  /** 验证码数据（23/32 时必选） */
+  verifycode?: string;
   /** RSA 加密的 AES 密钥（从 get_verify_info 或 sidedt 获取） */
   sid?: string;
   /** AES 加密的行为数据（从 get_verify_info 或 sidedt 获取） */
@@ -341,6 +345,16 @@ export interface VerifyUserInfoParams extends CommonParams {
   userid?: string;
   /** 平台 id，默认 2 */
   platid?: number;
+  /** v_type=16：QQ 授权 openid */
+  openid?: string;
+  /** v_type=16：QQ 授权 access_token */
+  access_token?: string;
+  /** v_type=16：第三方 appid，默认随平台（205141/101706348） */
+  third_appid?: string;
+  /** v_type=18：微信授权 code */
+  third_code?: string;
+  /** H5 验证回传票据（verify_data，用于原请求重试） */
+  verify_data?: string;
 }
 
 /** 获取设备列表参数 */
@@ -2021,6 +2035,147 @@ export function verify_user_info(params: VerifyUserInfoParams): Promise<ApiRespo
  * @route /verifyservice/v4/verify_user_info
  */
 export function sidedt(params?: SidedtParams): Promise<ApiResponse>;
+
+// ============================================================
+//  SSA 二次验证会话（编程式）
+// ============================================================
+
+/** 已知验证类型 */
+export enum VerifyVType {
+  /** 绑定 QQ */
+  QQ = 16,
+  /** 绑定微信 */
+  WX = 18,
+  /** 腾讯验证码（滑块/点选） */
+  SLIDE = 23,
+  /** 手机短信验证码 */
+  SMS = 32,
+  /** 活体认证（暂不支持） */
+  LIVE = 22,
+  /** 人脸核身（暂不支持） */
+  FACE = 34,
+}
+
+/** 验证会话事件（onEvent 回调参数） */
+export interface VerifySessionEvent {
+  type:
+    | 'verify.info'
+    | 'verify.submit'
+    | 'verify.success'
+    | 'qq.qr.created'
+    | 'qq.qr'
+    | 'qq.supplied'
+    | 'wx.qr.created'
+    | 'wx.qr'
+    | 'wx.supplied'
+    | 'qr.poll';
+  eventid?: string;
+  /** 当前 v_type */
+  vType?: number;
+  /** 服务端支持的全部验证方式（get_verify_info 的 v_type_list） */
+  vTypeList?: number[];
+  /** 服务端默认下发的 v_type */
+  defaultVType?: number;
+  /** 第三方平台映射（如 { qq: 1, phone: -1, wx: 36 }） */
+  partneridMap?: Record<string, number>;
+  /** get_verify_info 返回的验证页地址 */
+  url?: string;
+  /** 二维码 base64（qq.qr） */
+  qrcode?: string;
+  /** 二维码 URL（wx.qr） */
+  qrcodeurl?: string;
+  /** QQ 轮询上下文 */
+  qrsig?: string;
+  ptqrtoken?: string;
+  /** 微信二维码 uuid */
+  uuid?: string;
+  /** 验证回传票据 */
+  verifyData?: string;
+  /** 轮询中间结果 */
+  result?: any;
+}
+
+/** 外部验证提供者（按 v_type 注入，替代内置二维码通道） */
+export interface VerifyProviders {
+  /** v_type=23：滑块/点选票据 */
+  captcha?: (ctx: VerifyCtx) => Promise<{ verifycode: string }>;
+  /** v_type=32：短信验证码 */
+  sms?: (ctx: VerifyCtx & { sendSms: (mobile: string) => Promise<any> }) => Promise<{ code: string }>;
+  /** v_type=16：QQ 授权凭证（不注入则走内置 QQ 二维码扫码） */
+  qq?: (ctx: VerifyCtx) => Promise<{ openid: string; access_token: string }>;
+  /** v_type=18：微信授权凭证（不注入则走内置微信二维码扫码） */
+  wx?: (ctx: VerifyCtx) => Promise<{ openid?: string; access_token?: string; third_code?: string }>;
+}
+
+/** 验证上下文（provider 入参） */
+export interface VerifyCtx {
+  eventid: string;
+  vType: number;
+  sid?: string;
+  edt?: string;
+  cookie?: CookieMap;
+}
+
+/** 验证会话状态 */
+export interface VerifySessionState {
+  eventid: string;
+  vType: number;
+  sid: string;
+  edt: string;
+  verifyData: string;
+  verifyDataVde: number;
+  attempts: number;
+}
+
+/** 验证会话选项 */
+export interface VerifySessionOptions {
+  /** 登录态 Cookie（字符串或对象） */
+  cookie?: string | CookieMap;
+  /** 平台 id，默认 2 */
+  platid?: number;
+  /** sid/edt 行为指纹：'auto'（默认）| 'none' | 自定义生成函数 */
+  sidEdt?: 'auto' | 'none' | (() => { sid: string; edt: string });
+  /** 二维码轮询间隔（毫秒），默认 2000 */
+  qrPollInterval?: number;
+  /** 二维码等待超时（毫秒），默认 120000 */
+  qrTimeout?: number;
+  /** 外部验证提供者 */
+  providers?: VerifyProviders;
+  /** verify_data 兜底钩子（抓包未确认字段的外置逃生门） */
+  verifyDataHook?: (ctx: { eventid: string; vType: number; info: any }) => string | null;
+  /** 事件回调（渲染二维码/进度展示） */
+  onEvent?: (event: VerifySessionEvent) => void;
+}
+
+/** 验证会话对象 */
+export interface VerifySession {
+  /** 已知 v_type 常量 */
+  V_TYPE: typeof VerifyVType;
+  /**
+   * 执行业务模块；命中 20028/34139 时自动验证并以 VerifyData 头重试一次
+   * @param module - 模块名（'user_detail' 或 'user/detail'）或模块函数
+   */
+  request: (module: string | Function, params?: Record<string, any>) => Promise<ApiResponse>;
+  /** 直接对指定 eventid 执行验证流水线 */
+  runVerify: (eventid: string) => Promise<ApiResponse>;
+  /** 发送手机验证码（v_type=32 前置） */
+  sendSms: (mobile: string) => Promise<any>;
+  /** 外部完成 QQ 扫码后回填凭证 */
+  supplyQQ: (creds: { openid: string; access_token: string }) => void;
+  /** 外部完成微信扫码后回填（传 code 由模块兑换，或直接传 openid） */
+  supplyWX: (creds: { code: string } | { openid: string; access_token?: string; third_code?: string }) => Promise<void>;
+  /** 手动创建 QQ 二维码 */
+  qqQrCreate: () => Promise<any>;
+  /** 手动创建微信二维码 */
+  wxQrCreate: () => Promise<any>;
+  /** 获取会话状态 */
+  getState: () => VerifySessionState;
+}
+
+/**
+ * 创建 SSA 二次验证会话（编程式）
+ */
+export function verify_session(options?: VerifySessionOptions): VerifySession;
 
 // ============================================================
 //  导出函数 —— 用户信息

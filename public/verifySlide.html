@@ -207,6 +207,146 @@
         white-space: nowrap;
       }
 
+      /* ========== 第三方扫码授权区域（v_type=16/18） ========== */
+      .third-auth {
+        margin-top: 24px;
+        display: none; /* 仅 v_type=16/18 时由 JS 显示 */
+        text-align: center;
+      }
+      .third-auth .ta-tip {
+        font-size: 13px;
+        color: #4a5568;
+        margin-bottom: 12px;
+      }
+      .third-auth .ta-qr {
+        display: inline-block;
+        padding: 12px;
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+      }
+      .third-auth .ta-qr img {
+        display: block;
+        width: 200px;
+        height: 200px;
+      }
+      .third-auth .ta-status {
+        margin-top: 12px;
+        font-size: 13px;
+        color: #7c8db5;
+      }
+      .third-auth .ta-actions {
+        margin-top: 12px;
+      }
+      .third-auth .verify-btn {
+        width: 100%;
+        padding: 14px;
+        font-size: 15px;
+        font-weight: 600;
+        color: #fff;
+        background: linear-gradient(135deg, #6c8cff 0%, #a78bfa 100%);
+        border: none;
+        border-radius: 12px;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        margin-top: 8px;
+      }
+      .third-auth .verify-btn:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 20px rgba(108, 140, 180, 0.35);
+      }
+      .third-auth .verify-btn.ghost {
+        background: #fff;
+        color: #6c8cff;
+        border: 1.5px solid #6c8cff;
+      }
+      .third-auth .ta-manual {
+        margin-top: 16px;
+        text-align: left;
+      }
+
+      /* ========== 验证方式选择器（v_type_list 多选时显示） ========== */
+      .vtype-switch {
+        margin-top: 12px;
+        display: none;
+      }
+      .vtype-switch .vs-label {
+        font-size: 13px;
+        color: #4a5568;
+        margin-bottom: 8px;
+      }
+      .vtype-switch .vs-options {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .vtype-switch .vs-option {
+        flex: 1;
+        min-width: 88px;
+        padding: 10px 8px;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 10px;
+        background: #f7f9fc;
+        font-size: 13px;
+        color: #4a5568;
+        cursor: pointer;
+        text-align: center;
+        transition: all 0.2s ease;
+      }
+      .vtype-switch .vs-option:hover {
+        border-color: #6c8cff;
+      }
+      .vtype-switch .vs-option.active {
+        border-color: #6c8cff;
+        background: #eef2ff;
+        color: #4f46e5;
+        font-weight: 600;
+      }
+
+      /* ========== 重试票据面板 ========== */
+      .ticket-panel {
+        margin-top: 16px;
+        padding: 14px;
+        border: 1px dashed #b7eb8f;
+        background: #f6ffed;
+        border-radius: 10px;
+        display: none;
+        text-align: left;
+      }
+      .ticket-panel .tp-title {
+        font-size: 14px;
+        font-weight: 600;
+        color: #389e0d;
+        margin-bottom: 6px;
+      }
+      .ticket-panel .tp-tip {
+        font-size: 12px;
+        color: #555;
+      }
+      .ticket-panel .tp-value {
+        margin-top: 8px;
+        padding: 8px;
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 6px;
+        font-family: monospace;
+        font-size: 11px;
+        color: #333;
+        word-break: break-all;
+        max-height: 96px;
+        overflow: auto;
+      }
+      .ticket-panel .verify-btn {
+        margin-top: 10px;
+        padding: 10px;
+        font-size: 13px;
+        color: #fff;
+        background: linear-gradient(135deg, #6c8cff 0%, #a78bfa 100%);
+        border: none;
+        border-radius: 10px;
+        cursor: pointer;
+      }
+
       /* ========== 返回链接 ========== */
       .back-link {
         display: inline-flex;
@@ -228,7 +368,7 @@
       <!-- 页面标题 -->
       <div class="login-header">
         <h1>验证码验证</h1>
-        <p>腾讯验证码 / 手机短信验证</p>
+        <p>腾讯验证码 / 手机短信 / QQ·微信扫码授权</p>
       </div>
 
       <!-- ========== 第一步：输入 eventid / ssaCode ========== -->
@@ -268,6 +408,12 @@
           </div>
         </div>
 
+        <!-- 验证方式选择器（服务端下发 v_type_list 多项时显示） -->
+        <div class="vtype-switch" id="vtypeSwitch">
+          <div class="vs-label">选择验证方式</div>
+          <div class="vs-options" id="vtypeOptions"></div>
+        </div>
+
         <!-- 触发验证码按钮 -->
         <button class="login-btn" id="triggerCaptchaBtn"></button>
 
@@ -283,15 +429,54 @@
           <button class="verify-btn" id="smsVerifyBtn">验证</button>
         </div>
 
+        <!-- ========== 第三方扫码授权区域（v_type=16 绑定QQ / v_type=18 绑定微信） ========== -->
+        <div class="third-auth" id="thirdAuth">
+          <div class="ta-tip" id="taTip">请使用对应 App 扫描下方二维码完成授权</div>
+          <!-- 二维码图片（img 标签，base64 由 JS 填充） -->
+          <div class="ta-qr"><img id="qrImg" alt="二维码" /></div>
+          <!-- 状态与操作 -->
+          <div class="ta-status" id="qrStatus">等待生成二维码...</div>
+          <div class="ta-actions">
+            <button class="verify-btn ghost" id="qrRefreshBtn">刷新二维码</button>
+          </div>
+          <!-- QQ 手动回填通道（已有 openid/access_token 时免扫码） -->
+          <div class="ta-manual" id="qqManual">
+            <div class="form-row">
+              <div class="form-group">
+                <label>openid（可选）</label>
+                <input type="text" id="qqOpenidInput" placeholder="手动回填 openid" autocomplete="off" />
+              </div>
+              <div class="form-group">
+                <label>access_token（可选）</label>
+                <input type="text" id="qqTokenInput" placeholder="手动回填 access_token" autocomplete="off" />
+              </div>
+            </div>
+            <button class="verify-btn" id="qqManualBtn">提交授权信息</button>
+          </div>
+        </div>
+
         <!-- 验证结果提示 -->
         <div class="result" id="result"></div>
+
+        <!-- ========== 重试票据面板（验证成功后：原请求需带 VerifyData 头重试） ========== -->
+        <div class="ticket-panel" id="ticketPanel">
+          <div class="tp-title">验证成功，请用该票据重试原请求</div>
+          <div class="tp-tip">给原业务请求加请求头：<code>VerifyData</code></div>
+          <div class="tp-value" id="ticketValue"></div>
+          <div class="tp-actions">
+            <button class="verify-btn" id="ticketCopyBtn">复制 VerifyData 头值</button>
+          </div>
+        </div>
       </div>
 
       <a class="back-link" href="./index.html">← 返回首页</a>
     </div>
 
-    <!-- 引入行为指纹生成工具 -->
-    <script src="./fingerprint.js"></script>
+    <!-- 引入行为指纹生成工具（onerror 时降级：sid/edt 不可用，但扫码授权流程不依赖它） -->
+    <script
+      src="./fingerprint.js"
+      onerror="window.__fpLoadFailed = true; console.error('[verifySlide] fingerprint.js 加载失败（404 或被扩展拦截），sid/edt 将不可用')"
+    ></script>
     <script>
       /**
        * ============================================================
@@ -303,12 +488,27 @@
        * 2. 显示设备参数（mid/userid/dfid/webgl，从 cookie 预填）→ 手动触发验证码
        *
        * 支持的验证类型：
+       * - v_type=16：绑定 QQ（扫码授权，取 openid/access_token 提交）
+       * - v_type=18：绑定微信（扫码授权，取 code 作为 third_code 提交）
        * - v_type=23：腾讯图形验证码
        * - v_type=32：手机短信验证码
        */
 
       // ========== 从 fingerprint.js 解构工具函数 ==========
-      const { generateWebGLHash, generateEDTData, encryptSid, hexToBase64, ri } = fingerprint;
+      // fingerprint.js 是同目录兄弟脚本，正常情况下挂到 window.fingerprint。
+      // 若加载失败（404 / 被隐私类扩展拦截），此处必须降级：
+      // 直接裸解构会抛 ReferenceError 导致整个页面脚本中断（历史 bug）。
+      const fingerprintLib = typeof fingerprint !== 'undefined' ? fingerprint : window.fingerprint || null;
+      let generateWebGLHash = null;
+      let generateEDTData = null;
+      let encryptSid = null;
+      let hexToBase64 = null;
+      let ri = null;
+      if (fingerprintLib) {
+        ({ generateWebGLHash, generateEDTData, encryptSid, hexToBase64, ri } = fingerprintLib);
+      } else {
+        console.error('[verifySlide] fingerprint.js 未加载：sid/edt 生成不可用；QQ/微信扫码流程不依赖 sid/edt，仍可使用');
+      }
 
       // ========== DOM 元素引用 ==========
       const eventidInput = document.getElementById('eventidInput'); // eventid 输入框
@@ -327,11 +527,70 @@
       const smsCode = document.getElementById('smsCode'); // 短信验证码输入框
       const smsVerifyBtn = document.getElementById('smsVerifyBtn'); // 短信验证按钮
       const resultEl = document.getElementById('result'); // 验证结果提示
+      const vtypeSwitch = document.getElementById('vtypeSwitch'); // 验证方式选择器容器
+      const vtypeOptions = document.getElementById('vtypeOptions'); // 验证方式选项容器
+      const thirdAuth = document.getElementById('thirdAuth'); // 第三方扫码授权区域（16/18）
+      const taTip = document.getElementById('taTip'); // 授权提示文案
+      const qrImg = document.getElementById('qrImg'); // 二维码图片
+      const qrStatus = document.getElementById('qrStatus'); // 扫码状态文本
+      const qrRefreshBtn = document.getElementById('qrRefreshBtn'); // 刷新二维码按钮
+      const qqManual = document.getElementById('qqManual'); // QQ 手动回填区域
+      const qqOpenidInput = document.getElementById('qqOpenidInput'); // QQ openid 手动回填
+      const qqTokenInput = document.getElementById('qqTokenInput'); // QQ access_token 手动回填
+      const qqManualBtn = document.getElementById('qqManualBtn'); // QQ 手动提交按钮
+      const ticketPanel = document.getElementById('ticketPanel'); // 重试票据面板
+      const ticketValue = document.getElementById('ticketValue'); // VerifyData 头值
+      const ticketCopyBtn = document.getElementById('ticketCopyBtn'); // 复制按钮
 
       // ========== 验证信息缓存 ==========
       let currentEventid = ''; // 当前 eventid
+      let currentSessionid = ''; // 验证会话 ID（get_verify_info 下发，提交 v_type=16/18 时必带）
+      let currentVde = 0; // verify_data 加密标记（get_verify_info 下发，vde=1 时 VerifyData 头需 AES+RSA 封装）
       let currentTxappid = ''; // 腾讯验证码应用 ID
-      let currentVtype = 0; // 验证类型（23=腾讯, 32=短信）
+      let currentVtype = 0; // 当前选中的验证类型（16=绑定QQ, 18=绑定微信, 23=腾讯, 32=短信）
+      let currentVTypeList = []; // 服务端支持的全部验证方式（get_verify_info 的 v_type_list）
+      let qrPollTimer = null; // 二维码轮询定时器（自调度 setTimeout 句柄）
+      let qrCtx = null; // 当前二维码上下文（QQ 轮询参数 / 微信 uuid）
+      let qrClosed = true; // 轮询是否已终止（防止自调度递归在终止后继续跑）
+      let qrRequesting = false; // 是否有在途轮询请求（长连接场景严禁重叠请求）
+      let wxPollDelay = 1500; // 微信轮询自适应间隔：瞬时快照响应时退避，长连接阻塞时保持灵敏
+
+      /** v_type 中文名（选择器/按钮文案用） */
+      const VTYPE_NAMES = { 16: 'QQ 扫码', 18: '微信扫码', 23: '腾讯验证码', 32: '短信验证码', 22: '活体检测', 34: '人脸核身' };
+
+      /**
+       * 渲染验证方式选择器（v_type_list 多项时才显示）
+       * @param {number[]} list - 服务端支持的 v_type 列表
+       * @param {number} selected - 当前选中项
+       */
+      function renderVTypeSwitch(list, selected) {
+        if (!list || list.length < 2) {
+          vtypeSwitch.style.display = 'none';
+          vtypeOptions.innerHTML = '';
+          return;
+        }
+        vtypeSwitch.style.display = 'block';
+        vtypeOptions.innerHTML = '';
+        list.forEach((vt) => {
+          const opt = document.createElement('div');
+          opt.className = 'vs-option' + (vt === selected ? ' active' : '');
+          opt.textContent = VTYPE_NAMES[vt] || `v_type=${vt}`;
+          opt.addEventListener('click', () => {
+            currentVtype = vt;
+            renderVTypeSwitch(list, vt);
+            triggerCaptchaBtn.textContent = '开始' + (VTYPE_NAMES[vt] || '验证');
+            triggerCaptchaBtn.disabled = false;
+            triggerCaptchaBtn.style.display = '';
+            // 切换方式时复位上一方式的残留界面
+            stopQrPoll();
+            thirdAuth.style.display = 'none';
+            captchaBox.style.display = 'none';
+            smsCaptcha.style.display = 'none';
+            resultEl.style.display = 'none';
+          });
+          vtypeOptions.appendChild(opt);
+        });
+      }
 
       /**
        * 从 cookie 中读取指定名称的值
@@ -419,16 +678,24 @@
 
           // 缓存验证信息
           currentEventid = eventid;
+          currentSessionid = info.sessionid || '';
+          currentVde = Number(info.vde || 0);
           currentTxappid = info.txappid || '';
-          currentVtype = info.v_type || 0;
+          // v_type_list：服务端支持的全部验证方式（如 [32, 18]）；v_type 只是默认下发项
+          currentVTypeList = Array.isArray(info.v_type_list) ? info.v_type_list.map(Number).filter((n) => n > 0) : [];
+          const serverDefault = Number(info.v_type) || 0;
+          currentVtype = currentVTypeList.length ? (currentVTypeList.includes(serverDefault) ? serverDefault : currentVTypeList[0]) : serverDefault;
+          renderVTypeSwitch(currentVTypeList, currentVtype);
 
           // 渲染验证信息面板
           verifyInfoEl.innerHTML = [
             { label: 'sessionid', value: info.sessionid },
             { label: 'v_type', value: info.v_type },
+            { label: 'v_type_list', value: (info.v_type_list || []).join(', ') },
             { label: 'txappid', value: info.txappid },
             { label: 'business', value: info.business },
             { label: 'url', value: info.url },
+            { label: 'vde', value: info.vde },
           ]
             .map(
               (item) =>
@@ -445,12 +712,16 @@
           useridInput.value = getCookie('userid') || '0';
           dfidInput.value = getCookie('dfid') || '0';
 
-          // WebGL 指纹：优先读 cookie，读不到则调用 generateWebGLHash 生成
+          // WebGL 指纹：优先读 cookie，读不到则调用 generateWebGLHash 生成（库缺失时留空由用户手填）
           const webglCookie = getCookie('KUGOU_API_WEBGL');
-          webglInput.value = webglCookie && webglCookie !== '0' ? webglCookie : generateWebGLHash();
+          webglInput.value = webglCookie && webglCookie !== '0' ? webglCookie : generateWebGLHash ? generateWebGLHash() : '';
 
-          // 根据验证类型设置按钮文案
-          if (currentVtype === 23) {
+          // 根据当前选中的验证类型设置按钮文案
+          if (currentVtype === 16) {
+            triggerCaptchaBtn.textContent = '生成 QQ 二维码';
+          } else if (currentVtype === 18) {
+            triggerCaptchaBtn.textContent = '生成微信二维码';
+          } else if (currentVtype === 23) {
             triggerCaptchaBtn.textContent = '打开腾讯验证码';
           } else if (currentVtype === 32) {
             triggerCaptchaBtn.textContent = '发送短信验证码';
@@ -480,9 +751,15 @@
        * - SID：RSA-OAEP 加密的 AES 密钥（Base64）
        * - EDT：AES-128-CBC 加密的行为数据（Base64）
        *
+       * fingerprint.js 加载失败时降级返回空串（16/18 扫码流程服务端不强制 sid/edt）。
+       *
        * @returns {Promise<{sid: string, edt: string}>}
        */
       async function generateSidEdt() {
+        if (!encryptSid) {
+          console.warn('[verifySlide] fingerprint.js 不可用，sid/edt 置空');
+          return { sid: '', edt: '' };
+        }
         const mid = midInput.value.trim() || '0';
         const userid = useridInput.value.trim() || '0';
         const dfid = dfidInput.value.trim() || '0';
@@ -524,8 +801,19 @@
         const { sid, edt } = await generateSidEdt();
         console.log({ sid, edt });
 
+        // 23/32 必须依赖 sid/edt；库缺失时给出可操作的错误提示而不是带着空串硬提交
+        if ((currentVtype === 23 || currentVtype === 32) && !sid && !encryptSid) {
+          showResult(false, 'fingerprint.js 加载失败，无法生成 sid/edt，请刷新页面或检查网络/隐私类扩展拦截');
+          triggerCaptchaBtn.disabled = false;
+          return;
+        }
+
         // 根据验证类型分发
-        if (currentVtype === 23) {
+        if (currentVtype === 16) {
+          startQQQr(sid, edt);
+        } else if (currentVtype === 18) {
+          startWXQr(sid, edt);
+        } else if (currentVtype === 23) {
           startTxCaptcha(currentEventid, currentTxappid, sid, edt);
         } else if (currentVtype === 32) {
           startSmsCaptcha(currentEventid, currentVtype, sid, edt);
@@ -647,6 +935,310 @@
         };
       }
 
+      /**
+       * ============================================================
+       * 第三方扫码授权流程（v_type=16 绑定 QQ / v_type=18 绑定微信）
+       * ============================================================
+       *
+       * 通用提交函数：将 sid/edt 与授权凭证一起提交到 /verify/user/info。
+       * QQ（16）提交 openid/access_token；微信（18）提交 third_code
+       * （openid/access_token 服务端默认取 '-'，与官方客户端抓包结构一致）。
+       *
+       * @param {number} vType - 验证类型（16/18）
+       * @param {Record<string, string>} extra - 授权凭证参数
+       * @param {string} sid - RSA 加密的 AES 密钥
+       * @param {string} edt - AES 加密的行为数据
+       */
+      async function submitVerify(vType, extra, sid, edt) {
+        const query = new URLSearchParams({
+          eventid: currentEventid,
+          v_type: String(vType),
+          sid,
+          edt,
+          ...extra,
+        });
+        // sessionid 必带（官方 H5 验证页逻辑）；登录态 token 由 cookie 自动带入
+        if (currentSessionid) query.set('sessionid', currentSessionid);
+        try {
+          const data = await fetch(`/verify/user/info?${query.toString()}`, { method: 'GET' }).then((r) => r.json());
+          console.log('Third Auth Verification Result:', data);
+          handleVerifyResult(data);
+        } catch (err) {
+          console.error('Verification request failed:', err);
+          showResult(false, '验证请求失败');
+        }
+      }
+
+      /**
+       * 统一处理验证结果：成功/绑定冲突/其他错误
+       * 注意：/verify/user/info 成功 ≠ 业务接口放行——原请求必须携带 VerifyData 头重试
+       * （对齐官方客户端 SsaDelegate）。此处成功时自动取回票据并展示头值。
+       * @param {Object} data - /verify/user/info 的响应体
+       */
+      async function handleVerifyResult(data) {
+        if (data?.status === 1) {
+          stopQrPoll();
+          showResult(true, '验证成功!');
+          triggerCaptchaBtn.style.display = 'none';
+          // 取回重试票据（提交时构造的授权串），构造 VerifyData 头供业务请求重试使用
+          if (data.verifyData) {
+            try {
+              const h = await fetch(`/verify/header?${new URLSearchParams({ verify_data: data.verifyData, vde: String(currentVde) })}`).then((r) => r.json());
+              if (h?.data?.VerifyData) {
+                showVerifyTicket(h.data);
+              }
+            } catch (e) {
+              console.warn('取回 VerifyData 头失败', e);
+            }
+          }
+          return;
+        }
+        // 第三方绑定冲突错误码（与服务端 VerifyBindError 分类一致）
+        const bindErrors = {
+          30710: '绑定失败，该第三方账号已绑定其他酷狗账号',
+          30761: '已绑定当前酷狗账号',
+          30762: '当前账号已经绑定过该第三方账号',
+          30763: '解绑账号和之前绑定账号不一致',
+          30764: '注册账号，不能解绑',
+          34264: '存在绑定冲突（解绑后该账号将不能登录）',
+        };
+        const code = data?.error_code;
+        if (bindErrors[code]) {
+          showResult(false, `绑定冲突(${code}): ${bindErrors[code]}`);
+          triggerCaptchaBtn.style.display = 'none';
+          return;
+        }
+        showResult(false, '验证失败: ' + (data?.error_msg || JSON.stringify(data)));
+        triggerCaptchaBtn.disabled = false;
+      }
+
+/**
+       * 展示重试票据（VerifyData 头值）
+       * /verify/user/info 返回成功不等于业务接口放行——原请求必须携带该头重试。
+       * @param {{verifyData: string, vde: number, VerifyData: string}} data
+       */
+      function showVerifyTicket(data) {
+        ticketValue.textContent = data.VerifyData;
+        ticketPanel.style.display = 'block';
+        ticketCopyBtn.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(data.VerifyData);
+            ticketCopyBtn.textContent = '已复制';
+            setTimeout(() => (ticketCopyBtn.textContent = '复制 VerifyData 头值'), 1500);
+          } catch (e) {
+            // 剪贴板不可用时退化为选中复制
+            const range = document.createRange();
+            range.selectNodeContents(ticketValue);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+        };
+      }
+
+      /**
+       * 停止二维码轮询并复位状态
+       * 注意：微信 /login/wx/check 是长连接（阻塞至状态变化），
+       * 轮询必须「一次在途、完成后再排下一次」；重叠请求会互相消费确认事件。
+       */
+      function stopQrPoll() {
+        qrClosed = true;
+        if (qrPollTimer) {
+          clearTimeout(qrPollTimer);
+          qrPollTimer = null;
+        }
+      }
+
+      /**
+       * 渲染二维码图片（QQ 为 PNG base64，微信为 JPEG base64）
+       * @param {string} base64 - 不含 data: 前缀的 base64 串
+       * @param {string} mime - 图片 MIME 类型
+       */
+      function renderQr(base64, mime) {
+        qrImg.src = `data:${mime};base64,${base64}`;
+        qrImg.style.display = 'block';
+      }
+
+      // ========== QQ 扫码（v_type=16） ==========
+
+      /**
+       * 发起 QQ 扫码授权：创建二维码 → 渲染 → 轮询扫码状态
+       * 扫码成功后由 check(login=false) 直接返回 openid/access_token（不消耗为登录）
+       *
+       * @param {string} sid - RSA 加密的 AES 密钥
+       * @param {string} edt - AES 加密的行为数据
+       */
+      async function startQQQr(sid, edt) {
+        taTip.textContent = '请使用手机 QQ 扫描下方二维码完成授权';
+        thirdAuth.style.display = 'block';
+        qqManual.style.display = 'block';
+        qrStatus.textContent = '二维码生成中...';
+        stopQrPoll();
+
+        try {
+          const data = await fetch('/login/qq/qr/create', { method: 'GET' }).then((r) => r.json());
+          if (!data?.qrsig || !data?.ptqrtoken) {
+            qrStatus.textContent = '二维码创建失败: ' + (data?.msg || JSON.stringify(data));
+            triggerCaptchaBtn.disabled = false;
+            return;
+          }
+          // 缓存轮询上下文（check 接口需要的全部字段）
+          qrCtx = {
+            qrsig: data.qrsig,
+            ptqrtoken: data.ptqrtoken,
+            pt_login_sig: data.pt_login_sig || '',
+            pt_openlogin_data: data.pt_openlogin_data || '',
+            xlogin_url: data.xlogin_url || '',
+            cookie: data.cookie || '',
+          };
+          renderQr(data.qrcode, 'image/png');
+          qrStatus.textContent = '等待扫码...';
+
+          // 串行自调度轮询（login=false：只取授权凭证，不触发酷狗登录）
+          qrClosed = false;
+          const pollQQOnce = async () => {
+            if (qrClosed || qrRequesting) return;
+            qrRequesting = true;
+            try {
+              const query = new URLSearchParams({ ...qrCtx, login: 'false' });
+              const resp = await fetch(`/login/qq/qr/check?${query.toString()}`, { method: 'GET' }).then((r) => r.json());
+              if (qrClosed) return;
+              if (resp?.status === 'ok' && resp.openid && resp.access_token) {
+                stopQrPoll();
+                qrStatus.textContent = '已扫码，正在提交验证...';
+                await submitVerify(16, { openid: resp.openid, access_token: resp.access_token }, sid, edt);
+                return;
+              }
+              if (resp?.status === 'expired') {
+                stopQrPoll();
+                qrStatus.textContent = '二维码已失效，请点击刷新';
+                triggerCaptchaBtn.disabled = false;
+                return;
+              }
+              qrStatus.textContent = '等待扫码...';
+            } catch (e) {
+              // 网络抖动：静默继续下一轮
+            } finally {
+              qrRequesting = false;
+            }
+            if (!qrClosed) qrPollTimer = setTimeout(pollQQOnce, 2000);
+          };
+          pollQQOnce();
+        } catch (e) {
+          qrStatus.textContent = '二维码创建请求失败: ' + e.message;
+          triggerCaptchaBtn.disabled = false;
+        }
+      }
+
+      /**
+       * QQ 手动回填通道：开发者自有 QQ OAuth 拿到 openid/access_token 后免扫码提交
+       */
+      qqManualBtn.addEventListener('click', async () => {
+        const openid = qqOpenidInput.value.trim();
+        const access_token = qqTokenInput.value.trim();
+        if (!openid || !access_token) {
+          alert('请填写 openid 与 access_token');
+          return;
+        }
+        qqManualBtn.disabled = true;
+        const { sid, edt } = await generateSidEdt();
+        await submitVerify(16, { openid, access_token }, sid, edt);
+        qqManualBtn.disabled = false;
+      });
+
+      // ========== 微信扫码（v_type=18） ==========
+
+      /**
+       * 发起微信扫码授权：创建二维码 → 渲染 → 轮询扫码状态
+       * 扫码确认后拿到 wx_code，仅需提交 third_code（openid/access_token 服务端默认 '-'）
+       *
+       * @param {string} sid - RSA 加密的 AES 密钥
+       * @param {string} edt - AES 加密的行为数据
+       */
+      async function startWXQr(sid, edt) {
+        taTip.textContent = '请使用微信扫描下方二维码完成授权';
+        thirdAuth.style.display = 'block';
+        qqManual.style.display = 'none'; // 微信只需 code，无需手动回填
+        qrStatus.textContent = '二维码生成中...';
+        stopQrPoll();
+
+        try {
+          const data = await fetch('/login/wx/create', { method: 'GET' }).then((r) => r.json());
+          if (!data?.uuid) {
+            qrStatus.textContent = '二维码创建失败: ' + (data?.msg || JSON.stringify(data));
+            triggerCaptchaBtn.disabled = false;
+            return;
+          }
+          qrCtx = { uuid: data.uuid };
+          // 微信返回 qrcodebase64（JPEG）；同时提供 qrcodeurl 供移动端直接跳转
+          const base64 = data.qrcode?.qrcodebase64 || '';
+          if (base64) {
+            renderQr(base64, 'image/jpeg');
+          } else if (data.qrcode?.qrcodeurl) {
+            qrImg.src = data.qrcode.qrcodeurl;
+          }
+          qrStatus.textContent = '等待扫码...';
+          wxPollDelay = 1500;
+
+          // 串行自调度长轮询：
+          // 微信 long-poll 会阻塞至状态变化（实测 ~15s 返回 408），扫码确认时在途连接
+          // 立即返回 405+wx_code，检测延迟近似为 0。历史上「轮询 70+ 次/变慢」的真因是
+          // 服务端 apicache 把 408 响应缓存了 2 分钟（后续请求全命中缓存）——已在
+          // server.js 将 /login/wx/check 等动态端点排除出缓存，此处每次都是真实长连接。
+          // 自适应退避仅作兜底：若某次响应远快于预期（<1s，异常快照），逐步退避至 5s。
+          // 404 不终止：确认结果可能只在后续连接返回（服务端亦有 code 缓存兜底）。
+          qrClosed = false;
+          const pollWXOnce = async () => {
+            if (qrClosed || qrRequesting) return;
+            qrRequesting = true;
+            let cost = 0;
+            try {
+              const t0 = Date.now();
+              const resp = await fetch(`/login/wx/check?uuid=${encodeURIComponent(qrCtx.uuid)}`, { method: 'GET' }).then((r) => r.json());
+              cost = Date.now() - t0;
+              if (qrClosed) return;
+              if (resp?.wx_code) {
+                stopQrPoll();
+                qrStatus.textContent = '已扫码，正在提交验证...';
+                await submitVerify(18, { third_code: resp.wx_code }, sid, edt);
+                return;
+              }
+              const ec = Number(resp?.wx_errcode || 0);
+              if (ec === 408) {
+                qrStatus.textContent = '等待扫码...';
+              } else if (ec === 402) {
+                qrStatus.textContent = '已扫码，请在手机上点击确认';
+              } else if (ec === 403) {
+                stopQrPoll();
+                qrStatus.textContent = '扫码被拒绝，请刷新重试';
+                triggerCaptchaBtn.disabled = false;
+                return;
+              } else if (ec === 404) {
+                // 已过期/已被其他连接消费：不终止，继续轮询等确认结果（服务端有缓存兜底）
+                qrStatus.textContent = '等待最终扫码结果...';
+              }
+            } catch (e) {
+              // 网络抖动：静默继续下一轮
+            } finally {
+              qrRequesting = false;
+            }
+            // 自适应间隔：瞬时快照（<1s）逐步退避至 5s；长连接阻塞（>=1s）恢复 1.5s 灵敏轮询
+            wxPollDelay = cost > 0 && cost < 1000 ? Math.min(wxPollDelay + 500, 5000) : 1500;
+            if (!qrClosed) qrPollTimer = setTimeout(pollWXOnce, wxPollDelay);
+          };
+          pollWXOnce();
+        } catch (e) {
+          qrStatus.textContent = '二维码创建请求失败: ' + e.message;
+          triggerCaptchaBtn.disabled = false;
+        }
+      }
+
+      // 刷新二维码按钮：按当前 v_type 重新发起
+      qrRefreshBtn.addEventListener('click', () => {
+        triggerCaptchaBtn.disabled = false;
+        triggerCaptcha();
+      });
+
       // ========== 事件绑定 ==========
 
       // 获取验证信息按钮
@@ -664,11 +1256,20 @@
       (function () {
         const params = new URLSearchParams(window.location.search);
         const eventid = params.get('eventid') || params.get('ssaCode') || '';
+        // force_vtype：调试用，强制按指定 v_type 走对应分支（如拿不到 16/18 真实 eventid 时演示流程）
+        const forceVtype = Number(params.get('force_vtype') || 0);
 
         if (eventid) {
           // URL 带有 eventid，自动填入并获取验证信息
           eventidInput.value = eventid;
-          fetchVerifyInfo();
+          fetchVerifyInfo().then(() => {
+            if (forceVtype > 0) {
+              currentVtype = forceVtype;
+              const labels = { 16: '生成 QQ 二维码', 18: '生成微信二维码', 23: '打开腾讯验证码', 32: '发送短信验证码' };
+              triggerCaptchaBtn.textContent = labels[forceVtype] || '未知验证类型: ' + forceVtype;
+              triggerCaptchaBtn.disabled = !labels[forceVtype];
+            }
+          });
         } else {
           // 无 eventid，聚焦输入框等待用户输入
           eventidInput.focus();

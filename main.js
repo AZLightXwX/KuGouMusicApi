@@ -80,6 +80,9 @@ fs.readdirSync(path.join(__dirname, 'module'))
     // 例如：`search.js` → `search`，`login_cellphone.js` → `login_cellphone`
     let fn = file.split('.').shift() || '';
 
+    // 非标准模块（如 verify_session 工厂）：透传标记，便于调用方识别
+    const factoryFlag = fileModule?.__verifyFactory === true;
+
     /**
      * 为当前模块创建包装函数
      *
@@ -101,6 +104,7 @@ fs.readdirSync(path.join(__dirname, 'module'))
         return createRequest(...args);
       });
     };
+    if (factoryFlag) obj[fn].__verifyFactory = true;
   });
 
 /**

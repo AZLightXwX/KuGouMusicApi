@@ -1,31 +1,21 @@
 // 开放平台登录
-const axios = require('axios');
-const { wx_appid, wx_secret, cryptoAesDecrypt, cryptoAesEncrypt, cryptoRSAEncrypt, wx_lite_appid, wx_lite_secret, isLite } = require('../util');
-const appid = isLite ? wx_lite_appid : wx_appid;
-const secret = isLite ? wx_lite_secret : wx_secret;
+const { cryptoAesDecrypt, cryptoAesEncrypt, cryptoRSAEncrypt, isLite } = require('../util');
+const { wxCodeToAccessToken } = require('../util/wx_openplat');
 
 let liteT2Key = 'fd14b35e3f81af3817a20ae7adae7020';
 let liteT2Iv = '17a20ae7adae7020';
 let liteT1Key = '5e4ef500e9597fe004bd09a46d8add98';
 let liteT1Iv = '04bd09a46d8add98';
 
-const assetsToken = (code) => {
-  return axios({
-    url: 'https://api.weixin.qq.com/sns/oauth2/access_token',
-    method: 'POST',
-    params: { secret, appid, code, grant_type: 'authorization_code' },
-  });
-};
-
 module.exports = (params, useAxios) => {
   const answer = { status: 500, body: {}, cookie: [] };
   return new Promise(async (resolve, reject) => {
     try {
-      const assetsTokenResp = await assetsToken(params?.code || '');
+      const token = await wxCodeToAccessToken(params?.code || '');
 
-      if (assetsTokenResp.data?.access_token && assetsTokenResp.data?.openid) {
+      if (token?.access_token && token?.openid) {
         const dateNow = Date.now();
-        const encrypt = cryptoAesEncrypt({ access_token: assetsTokenResp.data.access_token });
+        const encrypt = cryptoAesEncrypt({ access_token: token.access_token });
         const pk = cryptoRSAEncrypt({ 'clienttime_ms': dateNow, key: encrypt.key }).toUpperCase();
         const t2 = cryptoAesEncrypt(
           `${params.cookie?.KUGOU_API_GUID}|0f607264fc6318a92b9e13c65db7cd3c|${params.cookie?.KUGOU_API_MAC}|${params.cookie?.KUGOU_API_DEV}|${dateNow}`,
@@ -41,7 +31,7 @@ module.exports = (params, useAxios) => {
           t1: isLite ? t1 : 0,
           t2: isLite ? t2 : 0,
           t3: 'MCwwLDAsMCwwLDAsMCwwLDA=',
-          openid: assetsTokenResp.data.openid,
+          openid: token.openid,
           params: encrypt.str,
           pk,
         };
@@ -72,8 +62,9 @@ module.exports = (params, useAxios) => {
         resolve(response);
       } else {
         answer.status = 502;
-        answer.body = { status: 0, msg: assetsTokenResp.data };
+        answer.body = { status: 0, msg: '微信 code 换取 access_token 失败' };
         reject(answer);
+        return;
       }
     } catch (error) {
       answer.status = 502;

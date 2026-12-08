@@ -160,6 +160,15 @@ module.exports = (params, useAxios) => {
           return;
         }
 
+        // login=false（绑定验证等场景）：只做轮询不做登录，原样返回授权凭证，避免消耗本次授权
+        // 注意：HTTP query 传入时会被解析为字符串 'false'，需同时判断
+        if (params?.login === false || params?.login === 'false') {
+          answer.status = 200;
+          answer.body = { status: 'ok', openid, access_token, qrsig, ptqrtoken, msg: '授权成功' };
+          resolve(answer);
+          return;
+        }
+
         const dateNow = Date.now();
         const encrypt = cryptoAesEncrypt({ access_token });
         const pk = cryptoRSAEncrypt({ clienttime_ms: dateNow, key: encrypt.key }).toUpperCase();

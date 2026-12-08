@@ -27,7 +27,7 @@ const { parseCookieString } = require('./util');
 const { appid, clientver, liteAppid, liteClientver } = require('./config.json');
 const { resolveProxy } = require('./runtime');
 const { generateSimulate } = require('./generate_simulate');
-const { cryptoMd5, rsaEncrypt2, publicLiteRasKey, publicRasKey } = require('./crypto');
+const { cryptoMd5, cryptoAesEncrypt, cryptoRSAEncrypt, rsaEncrypt2, publicLiteRasKey, publicRasKey } = require('./crypto');
 
 // 酷狗云歌单服务（cloudlist）加密协议配置，区分标准版/概念版 lite
 // appkey/apprsa 为客户端内置配置（listen.usersdkparam.appkey / .apprsa）
@@ -106,6 +106,22 @@ const createRequest = (options) => {
     if (ip) {
       headers['X-Real-IP'] = ip;
       headers['X-Forwarded-For'] = ip;
+    }
+
+    // ========== SSA 验证票据（VerifyData 头） ==========
+    // 通过二次验证后，原业务请求需携带验证会话票据重试（对齐官方客户端 SsaDelegate；
+    // vde=1 时按客户端规则用 AES+RSA 双层封装，见 com/kugou/common/useraccount/s.java）。
+    // verifyDataHeader 为预先构造好的头值（优先级更高）。
+    if (options?.verifyDataHeader) {
+      headers['VerifyData'] = String(options.verifyDataHeader);
+    } else if (options?.verifyData) {
+      let verifyData = String(options.verifyData);
+      if (options.verifyDataVde == 1) {
+        const encrypt = cryptoAesEncrypt(verifyData);
+        const pk = cryptoRSAEncrypt({ clienttime_ms: Date.now(), key: encrypt.key }).toUpperCase();
+        verifyData = `params=${encrypt.str};pk=${pk}`;
+      }
+      headers['VerifyData'] = verifyData;
     }
 
     // ========== 构建默认请求参数 ==========
