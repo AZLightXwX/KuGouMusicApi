@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>酷狗 MGG / MFLAC 解密工具（en_ekey → AES 解封 → EncV1 → RC4/Map）</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f4f7fc;
+    --bg-glow: #e9e7ff;
+    --card: #ffffff;
+    --card-end: rgba(255, 255, 255, .92);
+    --card2: #f1f4fa;
+    --input: #ffffff;
+    --border: #d7dfeb;
+    --drop-border: #afbdd3;
+    --row-border: rgba(139, 155, 180, .35);
+    --text: #172033;
+    --muted: #5d6a80;
+    --accent: #6657e8;
+    --accent2: #078f78;
+    --ok: #117a56;
+    --bad: #c63c4b;
+    --warn: #9a6200;
+    --shadow: 0 5px 22px rgba(38, 55, 90, .06);
+    --mono: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0d1017;
+    --bg-glow: #1a1f36;
+    --card: #151a24;
+    --card-end: rgba(21, 26, 36, .7);
+    --card2: #1a2130;
+    --input: #0f131c;
+    --border: #232b3a;
+    --drop-border: #35405a;
+    --row-border: rgba(35, 43, 58, .7);
+    --text: #e8ecf4;
+    --muted: #8b95a8;
+    --accent: #6d5efc;
+    --accent2: #23c4a7;
+    --ok: #3ecf8e;
+    --bad: #ff6b6b;
+    --warn: #f0b45c;
+    --shadow: none;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: radial-gradient(1200px 600px at 20% -10%, var(--bg-glow) 0%, var(--bg) 55%);
+    color: var(--text);
+    font-family: system-ui, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    font-size: 14px; line-height: 1.55;
+    transition: background-color .2s ease, color .2s ease;
+  }
+  header { max-width: 1060px; margin: 0 auto; padding: 28px 18px 6px; }
+  .header-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .title-group { min-width: 0; }
+  .theme-toggle {
+    flex: none; display: inline-flex; align-items: center; gap: 7px; margin-top: 1px;
+    padding: 8px 13px; background: var(--card); box-shadow: var(--shadow); white-space: nowrap;
+  }
+  .theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: .3px; }
+  h1 .logo { filter: drop-shadow(0 0 8px rgba(109,94,252,.8)); }
+  .sub { color: var(--muted); margin: 0; font-size: 13px; }
+  .disclaimer { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+  .pill {
+    display: inline-block; margin-left: 10px; padding: 2px 10px; border-radius: 999px;
+    font-size: 12px; border: 1px solid var(--border); background: var(--card2); color: var(--muted);
+    vertical-align: middle;
+  }
+  .pill.ok { color: var(--ok); border-color: rgba(62,207,142,.4); }
+  .pill.bad { color: var(--bad); border-color: rgba(255,107,107,.4); }
+  main { max-width: 1060px; margin: 0 auto; padding: 14px 18px 40px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+  .grid > *, .grid2 > * { min-width: 0; }
+  @media (max-width: 860px) { .grid, .grid2 { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 560px) {
+    .header-top { gap: 10px; }
+    h1 { font-size: 20px; }
+    .theme-toggle { padding: 7px 10px; font-size: 12px; }
+    #selfTest { margin-left: 0; }
+  }
+  .card {
+    background: linear-gradient(180deg, var(--card) 0%, var(--card-end) 100%);
+    border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; margin-bottom: 14px;
+    box-shadow: var(--shadow);
+  }
+  h2 { font-size: 15px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+  h3 { font-size: 13px; color: var(--muted); margin: 14px 0 8px; text-transform: uppercase; letter-spacing: .8px; }
+  .badge {
+    font-size: 11px; padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+    background: linear-gradient(90deg, var(--accent), var(--accent2)); color: #fff; font-weight: 600;
+  }
+  .badge.ok { background: rgba(62,207,142,.15); color: var(--ok); border: 1px solid rgba(62,207,142,.4); }
+  .drop {
+    border: 1.5px dashed var(--drop-border); border-radius: 12px; padding: 22px 16px; text-align: center;
+    cursor: pointer; transition: all .15s ease; background: rgba(255,255,255,.015);
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: rgba(109,94,252,.07); }
+  .drop-icon { font-size: 26px; margin-bottom: 4px; }
+  .muted { color: var(--muted); }
+  .mono { font-family: var(--mono); }
+  textarea {
+    width: 100%; resize: vertical; background: var(--input); color: var(--text);
+    border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+    font-family: var(--mono); font-size: 12px; line-height: 1.5; outline: none;
+  }
+  textarea:focus { border-color: var(--accent); }
+  .row { display: flex; align-items: center; gap: 14px; margin-top: 10px; flex-wrap: wrap; }
+  .field { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+  select, button { font-family: inherit; }
+  select {
+    background: var(--input); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 5px 8px; outline: none; font-size: 13px;
+  }
+  .chk { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; cursor: pointer; }
+  .chk input { accent-color: var(--accent); }
+  button {
+    border: 1px solid var(--border); background: var(--card2); color: var(--text);
+    border-radius: 10px; padding: 9px 16px; font-size: 14px; cursor: pointer; transition: all .15s;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .primary {
+    background: linear-gradient(90deg, var(--accent), #8b5cf6 60%, var(--accent2));
+    border: none; font-weight: 600; color: #fff; padding: 11px 26px; font-size: 15px;
+  }
+  .primary:hover:not(:disabled) { filter: brightness(1.12); }
+  .danger { border-color: rgba(255,107,107,.5); color: var(--bad); }
+  .ghost { background: transparent; font-size: 13px; padding: 6px 12px; }
+  .hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+  .hint code, .kv code { background: var(--input); border: 1px solid var(--border); border-radius: 5px; padding: 0 5px; font-family: var(--mono); font-size: 11px; }
+  .qualities { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .song-name { width: 100%; color: var(--accent2); font-size: 13px; margin-bottom: 2px; }
+  .chip {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+    background: var(--card2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 7px 12px; cursor: pointer; text-align: left;
+  }
+  .chip:hover:not(:disabled) { border-color: var(--accent); }
+  .chip.active { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent2) inset; }
+  .chip .q { font-weight: 700; font-size: 14px; }
+  .chip .d { font-size: 11px; color: var(--muted); }
+  .chip:disabled { opacity: .4; cursor: not-allowed; }
+  .kv { font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+  .kv > div { padding: 2px 0; min-width: 0; }
+  .kv .k { color: var(--muted); display: inline-block; min-width: 92px; }
+  #fileInfo .mono { overflow-wrap: anywhere; word-break: break-all; }
+  .chip { max-width: 100%; }
+  .chip .d { overflow-wrap: anywhere; }
+  .actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .progress { flex: 1 1 200px; height: 8px; border-radius: 999px; background: var(--input); border: 1px solid var(--border); overflow: hidden; min-width: 160px; }
+  #progressBar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .12s linear; }
+  #progressText { flex-basis: 100%; font-size: 12px; }
+  .log {
+    max-height: 220px; overflow-y: auto; background: var(--input); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 12px; font-size: 12px; margin: 0; white-space: pre-wrap; word-break: break-all;
+  }
+  .log .err { color: var(--bad); }
+  .log .warn { color: var(--warn); }
+  .log .ok { color: var(--ok); }
+  .log .dim { color: var(--muted); }
+  .vrow { display: flex; align-items: baseline; gap: 10px; padding: 4px 0; border-bottom: 1px dashed var(--row-border); font-size: 13px; flex-wrap: wrap; }
+  .vrow:last-child { border-bottom: none; }
+  .vlabel { min-width: 88px; color: var(--muted); }
+  .vval { word-break: break-all; }
+  .vmark { font-weight: 700; min-width: 18px; }
+  .vmark.ok { color: var(--ok); }
+  .vmark.bad { color: var(--bad); }
+  .vmark.na { color: var(--muted); }
+  .vexp { font-size: 11px; }
+  .hexdump { background: var(--input); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 12px; overflow-x: auto; margin: 0; }
+  .keyhex { word-break: break-all; font-size: 11px; color: var(--accent2); background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; max-height: 140px; overflow-y: auto; }
+  details { margin: 6px 0; }
+  summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  .button { display: inline-block; text-decoration: none; text-align: center; margin-top: 12px; }
+  audio { width: 100%; margin-top: 12px; }
+  footer { max-width: 1060px; margin: 0 auto; padding: 0 18px 30px; color: var(--muted); font-size: 12px; }
+  .errbox { border: 1px solid rgba(255,107,107,.5); background: rgba(255,107,107,.08); color: var(--bad); border-radius: 10px; padding: 10px 14px; font-size: 13px; margin-top: 10px; word-break: break-all; }
+</style>
+</head>
+<body>
+<header>
+  <div class="header-top">
+    <div class="title-group">
+      <h1><span class="logo">🎵</span> 酷狗加密音频解密 <span id="selfTest" class="pill">自检中…</span></h1>
+      <p class="sub">适用链路：<code>/song/url/new</code> 在线流 · <span class="mono">en_ekey → AES-256-CBC 解封 → Base64 → EncV1 派生 → RC4-like / Map 分段解密</span></p>
+    </div>
+    <button id="themeToggle" class="theme-toggle" type="button" aria-pressed="false" title="切换为深色模式">
+      <span id="themeIcon" aria-hidden="true">☀️</span><span id="themeLabel">浅色模式</span>
+    </button>
+  </div>
+  <p class="disclaimer">⚠️ 全部解密在浏览器本地完成，文件与密钥不会上传到任何服务器。仅供个人备份与学习研究，请仅处理你有权访问的资源，遵守版权与平台条款。</p>
+</header>
+
+<main>
+  <div class="grid">
+    <section class="card">
+      <h2><span class="badge">步骤 1</span>选择加密文件</h2>
+      <div id="drop" class="drop">
+        <div class="drop-icon">📂</div>
+        <div><strong>拖入 .mgg / .mflac 文件</strong><br><span class="muted">或点击选择 · 拖入 .json 响应可自动填充密钥</span></div>
+        <input type="file" id="fileAudio" accept=".mgg,.mflac,.json" hidden>
+      </div>
+      <div id="fileInfo" class="kv" hidden style="margin-top:10px"></div>
+    </section>
+
+    <section class="card">
+      <h2><span class="badge">步骤 2</span>输入 EKey</h2>
+      <textarea id="ekey" rows="5" spellcheck="false"
+        placeholder="粘贴响应中的 info.en_ekey（Base64，AES 封装）&#10;也支持：解封后的明文 EKey、或最终音频密钥的 Hex"></textarea>
+      <div class="row">
+        <label class="field">平台
+          <select id="platform">
+            <option value="lite" selected>lite · 概念版</option>
+            <option value="standard">standard · 标准版</option>
+          </select>
+        </label>
+        <label class="chk"><input type="checkbox" id="optMd5" checked> 校验 MD5</label>
+        <label class="chk" id="wrapStream" hidden><input type="checkbox" id="optStream"> 流式写入磁盘（大文件）</label>
+        <button id="btnJson" class="ghost" type="button">📥 导入接口 JSON</button>
+        <input type="file" id="fileJson" accept=".json,application/json" hidden>
+      </div>
+      <div id="jsonList" class="qualities" hidden></div>
+      <p class="hint">en_ekey 位于 <code>/song/url/new</code> 响应的 <code>data[0].info.en_ekey</code>（及 <code>relate_goods</code> 各音质条目）；导入 JSON 会自动填充密钥并附加 MD5 校验值。</p>
+    </section>
+  </div>
+
+  <section class="card actions">
+    <button id="btnDecrypt" class="primary" type="button">🔓 解密</button>
+    <button id="btnCancel" class="danger" type="button" hidden>✕ 取消</button>
+    <div class="progress" id="progressWrap" hidden><div id="progressBar"></div></div>
+    <div id="progressText" class="muted mono"></div>
+    <div id="errBox" class="errbox" hidden></div>
+  </section>
+
+  <section class="card" id="cardResult" hidden>
+    <h2><span class="badge ok">结果</span><span id="resTitle"></span></h2>
+    <div class="grid2">
+      <div>
+        <h3>密钥信息</h3>
+        <div id="keyInfo" class="kv mono"></div>
+        <h3>完整性校验</h3>
+        <div id="verifyInfo" class="kv"></div>
+      </div>
+      <div>
+        <h3>文件头预览（前 64 字节）</h3>
+        <pre id="hexdump" class="mono hexdump"></pre>
+        <a id="downloadBtn" class="button primary" download hidden>⬇️ 保存解密文件</a>
+        <audio id="player" controls hidden></audio>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>日志</h2>
+    <pre id="log" class="mono log"></pre>
+  </section>
+</main>
+
+<footer>
+  算法依据：KUGOU_MGG_MFLAC_DECRYPTION_RESEARCH.md 与 kugou_decrypt.js（已通过全文件双向 MD5 验证）。<br>
+  解密流程：Base64Decode(en_ekey) → AES-256-CBC/PKCS7 解封（AppKey 前 16 字节作 IV）→ Base64Decode → SimpleMakeKey(106,8) + TC-TEA 派生最终密钥 → 密钥 &gt;300 字节走 RC4-like（首段 128B + 5120B 分段），否则走 Map XOR。
+</footer>
+
+<script id="core">
+/* =====================================================================
+ * 酷狗 MGG/MFLAC 在线流解密核心（纯 JS，无 DOM 依赖）
+ * 链路：en_ekey --AES-256-CBC--> 明文 EKey --TC-TEA--> 最终密钥 --> RC4/Map
+ * 与 kugou_decrypt.js 参考实现逐行对应，经真实样本双向 MD5 验证。
+ * ===================================================================== */
+'use strict';
+
+/* ---------------- Base64（严格模式：校验长度/字符集/规范填充） ---------------- */
+var B64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+var B64_LOOKUP = (function () {
+  var m = new Int16Array(128).fill(-1);
+  for (var i = 0; i < 64; i++) m[B64_CHARS.charCodeAt(i)] = i;
+  return m;
+})();
+
+function b64Encode(bytes) {
+  var out = '';
+  var len = bytes.length;
+  var i = 0;
+  for (; i + 2 < len; i += 3) {
+    var n = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2];
+    out += B64_CHARS[(n >> 18) & 63] + B64_CHARS[(n >> 12) & 63] + B64_CHARS[(n >> 6) & 63] + B64_CHARS[n & 63];
+  }
+  if (i + 1 === len) {
+    var n1 = bytes[i] << 16;
+    out += B64_CHARS[(n1 >> 18) & 63] + B64_CHARS[(n1 >> 12) & 63] + '==';
+  } else if (i + 2 === len) {
+    var n2 = (bytes[i] << 16) | (bytes[i + 1] << 8);
+    out += B64_CHARS[(n2 >> 18) & 63] + B64_CHARS[(n2 >> 12) & 63] + B64_CHARS[(n2 >> 6) & 63] + '=';
+  }
+  return out;
+}
+
+function b64StrictDecode(input, label) {
+  label = label || 'Base64';
+  var compact = String(input).replace(/[\r\n\t ]/g, '');
+  if (!compact || compact.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(compact)) {
+    throw new Error(label + ' 格式无效');
+  }
+  var padCount = /==$/i.test(compact) ? 2 : (/=$/.test(compact) ? 1 : 0);
+  var cleanLen = compact.length - padCount;
+  var out = new Uint8Array(Math.floor(cleanLen * 3 / 4));
+  var outPos = 0, acc = 0, accBits = 0;
+  for (var i = 0; i < cleanLen; i++) {
+    var v = B64_LOOKUP[compact.charCodeAt(i)];
+    acc = ((acc << 6) | v) >>> 0;
+    accBits += 6;
+    if (accBits >= 8) { accBits -= 8; out[outPos++] = (acc >> accBits) & 0xFF; }
+  }
+  if (b64Encode(out) !== compact) throw new Error(label + ' 的非规范填充位无效');
+  return out;
+}
+
+/* ---------------- 字节 / 字符串工具 ---------------- */
+function asciiBytes(str) {
+  var out = new Uint8Array(str.length);
+  for (var i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 0xFF;
+  return out;
+}
+function bytesToLatin1(bytes) {
+  var s = '';
+  for (var i = 0; i < bytes.length; i += 0x8000) {
+    s += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + 0x8000, bytes.length)));
+  }
+  return s;
+}
+function hexToBytes(hex) {
+  if (hex.length % 2 !== 0) throw new Error('Hex 长度必须为偶数');
+  var out = new Uint8Array(hex.length / 2);
+  for (var i = 0; i < out.length; i++) {
+    var b = parseInt(hex.substr(i * 2, 2), 16);
+    if (Number.isNaN(b)) throw new Error('Hex 含非法字符');
+    out[i] = b;
+  }
+  return out;
+}
+function bytesToHex(bytes, max) {
+  var n = max ? Math.min(bytes.length, max) : bytes.length;
+  var s = '';
+  for (var i = 0; i < n; i++) s += (bytes[i] >> 4).toString(16) + (bytes[i] & 15).toString(16);
+  if (max && bytes.length > max) s += '…';
+  return s;
+}
+function readU32BE(b, off) {
+  return (((b[off] << 24) | (b[off + 1] << 16) | (b[off + 2] << 8) | b[off + 3]) >>> 0);
+}
+function writeU32BE(b, off, v) {
+  b[off] = (v >>> 24) & 0xFF; b[off + 1] = (v >>> 16) & 0xFF;
+  b[off + 2] = (v >>> 8) & 0xFF; b[off + 3] = v & 0xFF;
+}
+function u32(v) { return v >>> 0; }
+function startsWithBytes(buf, prefix) {
+  if (buf.length < prefix.length) return false;
+  for (var i = 0; i < prefix.length; i++) if (buf[i] !== prefix[i]) return false;
+  return true;
+}
+
+/* ---------------- AES-256 解密（S 盒由 GF(2^8) 程序化生成，避免手抄错误） ---------------- */
+var AES_GF_EXP = new Uint8Array(512);
+var AES_GF_LOG = new Uint8Array(256);
+(function buildGF() {
+  function xtime(a) { return ((a << 1) ^ ((a & 0x80) ? 0x11b : 0)) & 0xFF; }
+  var x = 1;
+  for (var i = 0; i < 255; i++) {
+    AES_GF_EXP[i] = x;
+    AES_GF_LOG[x] = i;
+    x = (x ^ xtime(x)) & 0xFF; /* 乘以生成元 3 */
+  }
+  for (var j = 255; j < 512; j++) AES_GF_EXP[j] = AES_GF_EXP[j - 255];
+})();
+function __aesXtime(a) { return ((a << 1) ^ ((a & 0x80) ? 0x11b : 0)) & 0xFF; }
+function gmul(a, b) {
+  if (a === 0 || b === 0) return 0;
+  return AES_GF_EXP[AES_GF_LOG[a] + AES_GF_LOG[b]];
+}
+var AES_SBOX = new Uint8Array(256);
+var AES_INV_SBOX = new Uint8Array(256);
+(function buildSbox() {
+  for (var a = 0; a < 256; a++) {
+    var inv = a === 0 ? 0 : AES_GF_EXP[255 - AES_GF_LOG[a]];
+    function rotl8(v, n) { return ((v << n) | (v >>> (8 - n))) & 0xFF; }
+    AES_SBOX[a] = (inv ^ rotl8(inv, 1) ^ rotl8(inv, 2) ^ rotl8(inv, 3) ^ rotl8(inv, 4) ^ 0x63) & 0xFF;
+  }
+  for (var b = 0; b < 256; b++) AES_INV_SBOX[AES_SBOX[b]] = b;
+})();
+
+function aes256KeyExpansion(key) { /* key: Uint8Array(32) → 轮密钥 240 字节 */
+  if (key.length !== 32) throw new Error('AES-256 密钥必须为 32 字节');
+  var w = new Uint8Array(240);
+  w.set(key, 0);
+  var rcon = 1;
+  for (var i = 8; i < 60; i++) {
+    var t0 = w[(i - 1) * 4], t1 = w[(i - 1) * 4 + 1], t2 = w[(i - 1) * 4 + 2], t3 = w[(i - 1) * 4 + 3];
+    if (i % 8 === 0) {
+      var tmp = t0;
+      t0 = AES_SBOX[t1] ^ rcon;
+      t1 = AES_SBOX[t2];
+      t2 = AES_SBOX[t3];
+      t3 = AES_SBOX[tmp];
+      rcon = __aesXtime(rcon);
+    } else if (i % 8 === 4) {
+      t0 = AES_SBOX[t0]; t1 = AES_SBOX[t1]; t2 = AES_SBOX[t2]; t3 = AES_SBOX[t3];
+    }
+    w[i * 4]     = w[(i - 8) * 4]     ^ t0;
+    w[i * 4 + 1] = w[(i - 8) * 4 + 1] ^ t1;
+    w[i * 4 + 2] = w[(i - 8) * 4 + 2] ^ t2;
+    w[i * 4 + 3] = w[(i - 8) * 4 + 3] ^ t3;
+  }
+  return w;
+}
+function __addRoundKey(s, w, round) {
+  var off = round * 16;
+  for (var i = 0; i < 16; i++) s[i] ^= w[off + i];
+}
+function __invSubBytes(s) {
+  for (var i = 0; i < 16; i++) s[i] = AES_INV_SBOX[s[i]];
+}
+function __invShiftRows(s) {
+  var t;
+  t = s[13]; s[13] = s[9]; s[9] = s[5]; s[5] = s[1]; s[1] = t;      /* 行1 右移1 */
+  t = s[2]; s[2] = s[10]; s[10] = t;                                 /* 行2 右移2 */
+  t = s[6]; s[6] = s[14]; s[14] = t;
+  t = s[3]; s[3] = s[7]; s[7] = s[11]; s[11] = s[15]; s[15] = t;     /* 行3 右移3 */
+}
+function __invMixColumns(s) {
+  for (var c = 0; c < 4; c++) {
+    var o = c * 4;
+    var a0 = s[o], a1 = s[o + 1], a2 = s[o + 2], a3 = s[o + 3];
+    s[o]     = gmul(a0, 14) ^ gmul(a1, 11) ^ gmul(a2, 13) ^ gmul(a3, 9);
+    s[o + 1] = gmul(a0, 9)  ^ gmul(a1, 14) ^ gmul(a2, 11) ^ gmul(a3, 13);
+    s[o + 2] = gmul(a0, 13) ^ gmul(a1, 9)  ^ gmul(a2, 14) ^ gmul(a3, 11);
+    s[o + 3] = gmul(a0, 11) ^ gmul(a1, 13) ^ gmul(a2, 9)  ^ gmul(a3, 14);
+  }
+}
+function aesDecryptBlockInPlace(s, w) { /* s: Uint8Array(16)，就地解密 */
+  __addRoundKey(s, w, 14);
+  for (var round = 13; round >= 1; round--) {
+    __invShiftRows(s);
+    __invSubBytes(s);
+    __addRoundKey(s, w, round);
+    __invMixColumns(s);
+  }
+  __invShiftRows(s);
+  __invSubBytes(s);
+  __addRoundKey(s, w, 0);
+}
+function aes256EcbDecryptBlock(key, block) {
+  var w = aes256KeyExpansion(key);
+  var out = new Uint8Array(block);
+  aesDecryptBlockInPlace(out, w);
+  return out;
+}
+function aes256CbcDecrypt(cipher, key, iv) { /* 含 PKCS#7 去填充校验 */
+  if (cipher.length === 0 || cipher.length % 16 !== 0) throw new Error('AES 密文长度必须为 16 的非零倍数');
+  var w = aes256KeyExpansion(key);
+  var plain = new Uint8Array(cipher.length);
+  var block = new Uint8Array(16);
+  var prev = iv;
+  for (var off = 0; off < cipher.length; off += 16) {
+    block.set(cipher.subarray(off, off + 16));
+    aesDecryptBlockInPlace(block, w);
+    for (var i = 0; i < 16; i++) plain[off + i] = block[i] ^ prev[i];
+    prev = cipher.subarray(off, off + 16);
+  }
+  var pad = plain[plain.length - 1];
+  if (pad < 1 || pad > 16) throw new Error('AES-CBC 填充无效（AppKey 或 en_ekey 不正确）');
+  for (var k = plain.length - pad; k < plain.length; k++) {
+    if (plain[k] !== pad) throw new Error('AES-CBC 填充无效（AppKey 或 en_ekey 不正确）');
+  }
+  return plain.subarray(0, plain.length - pad);
+}
+
+/* ---------------- TC-TEA（腾讯 TEA 变体，与参考实现逐行对应） ---------------- */
+var TEA_DELTA = 0x9E3779B9;
+function teaDecryptBlock(block, key) {
+  var v0 = readU32BE(block, 0), v1 = readU32BE(block, 4);
+  var k = [readU32BE(key, 0), readU32BE(key, 4), readU32BE(key, 8), readU32BE(key, 12)];
+  var sum = u32(Math.imul(TEA_DELTA, 16));
+  for (var i = 0; i < 16; i++) {
+    var t = u32(((v0 << 4) + k[2]) ^ u32(v0 + sum) ^ u32((v0 >>> 5) + k[3]));
+    v1 = u32(v1 - t);
+    t = u32(((v1 << 4) + k[0]) ^ u32(v1 + sum) ^ u32((v1 >>> 5) + k[1]));
+    v0 = u32(v0 - t);
+    sum = u32(sum - TEA_DELTA);
+  }
+  var out = new Uint8Array(8);
+  writeU32BE(out, 0, v0);
+  writeU32BE(out, 4, v1);
+  return out;
+}
+function decryptTencentTea(input, key) {
+  if (input.length % 8 !== 0 || input.length < 16) throw new Error('TC-TEA 输入长度无效');
+  var dest = teaDecryptBlock(input.subarray(0, 8), key);
+  var padLen = dest[0] & 7;
+  var outLen = input.length - 1 - padLen - 2 - 7;
+  if (outLen < 0) throw new Error('TC-TEA 填充无效（EKey 数据不正确）');
+  var out = new Uint8Array(outLen);
+  var ivPrev = new Uint8Array(8);
+  var ivCur = input.slice(0, 8);
+  var inputPos = 8;
+  var destIdx = 1 + padLen;
+
+  function cryptBlock() {
+    if (inputPos + 8 > input.length) throw new Error('TC-TEA 输入被截断');
+    ivPrev = ivCur;
+    ivCur = input.slice(inputPos, inputPos + 8);
+    for (var i = 0; i < 8; i++) dest[i] ^= ivCur[i];
+    dest = teaDecryptBlock(dest, key);
+    inputPos += 8;
+    destIdx = 0;
+  }
+  for (var salt = 1; salt <= 2;) {
+    if (destIdx < 8) { destIdx++; salt++; } else { cryptBlock(); }
+  }
+  var outPos = 0;
+  while (outPos < outLen) {
+    if (destIdx < 8) { out[outPos] = dest[destIdx] ^ ivPrev[destIdx]; destIdx++; outPos++; }
+    else { cryptBlock(); }
+  }
+  for (var zero = 1; zero <= 7;) {
+    if (destIdx < 8) {
+      if (dest[destIdx] !== ivPrev[destIdx]) throw new Error('TC-TEA 尾部零字节校验失败');
+      destIdx++; zero++;
+    } else { cryptBlock(); }
+  }
+  return out;
+}
+
+/* ---------------- EKey 派生（EncV1 / EncV2） ---------------- */
+function simpleMakeKey(salt, length) {
+  var out = new Uint8Array(length);
+  for (var i = 0; i < length; i++) out[i] = Math.floor(Math.abs(Math.tan(salt + i * 0.1)) * 100) & 0xFF;
+  return out;
+}
+function deriveKeyV1(raw) {
+  if (raw.length < 16) throw new Error('EKey 数据过短');
+  var simple = simpleMakeKey(106, 8);
+  var teaKey = new Uint8Array(16);
+  for (var i = 0; i < 8; i++) {
+    teaKey[i * 2] = simple[i];
+    teaKey[i * 2 + 1] = raw[i];
+  }
+  var head = raw.slice(0, 8);
+  var tail = decryptTencentTea(raw.slice(8), teaKey);
+  var out = new Uint8Array(head.length + tail.length);
+  out.set(head, 0);
+  out.set(tail, head.length);
+  return out;
+}
+var QMC_V2_PREFIX = asciiBytes('QQMusic EncV2,Key:');
+var QMC_V2_KEY1 = Uint8Array.from([0x33, 0x38, 0x36, 0x5A, 0x4A, 0x59, 0x21, 0x40, 0x23, 0x2A, 0x24, 0x25, 0x5E, 0x26, 0x29, 0x28]);
+var QMC_V2_KEY2 = Uint8Array.from([0x2A, 0x2A, 0x23, 0x21, 0x28, 0x23, 0x24, 0x25, 0x26, 0x5E, 0x61, 0x31, 0x63, 0x5A, 0x2C, 0x54]);
+function deriveKeyV2(raw) {
+  var stage1 = decryptTencentTea(raw, QMC_V2_KEY1);
+  var stage2 = decryptTencentTea(stage1, QMC_V2_KEY2);
+  return b64StrictDecode(bytesToLatin1(stage2), 'EncV2 内层 Base64');
+}
+function deriveQmcKey(ekeyText) {
+  var raw = b64StrictDecode(ekeyText, 'QMC EKey');
+  if (startsWithBytes(raw, QMC_V2_PREFIX)) raw = deriveKeyV2(raw.subarray(QMC_V2_PREFIX.length));
+  return deriveKeyV1(raw);
+}
+
+/* ---------------- 外层 AES 解封 ---------------- */
+var APP_KEYS = {
+  lite: 'LnT6xpN3khm36zse0QzvmgTZ3waWdRSA',
+  standard: 'OIlwieks28dk2k092lksi2UIkp',
+};
+function normalizeAppKey(platform) {
+  var appKey = APP_KEYS[platform];
+  if (!appKey) throw new Error('不支持的平台：' + platform);
+  return appKey.length >= 32 ? appKey.substring(0, 32) : appKey.padEnd(32, '0');
+}
+function unwrapEkey(enEkey, platform) {
+  var cipher = b64StrictDecode(enEkey, 'en_ekey');
+  var key = asciiBytes(normalizeAppKey(platform));
+  if (cipher.length === 0 || cipher.length % 16 !== 0) throw new Error('en_ekey 解码后长度无效（需为 16 字节的非零倍数）');
+  var plain = aes256CbcDecrypt(cipher, key, key.subarray(0, 16));
+  var text = new TextDecoder('utf-8', { fatal: true }).decode(plain);
+  b64StrictDecode(text, 'AES 解封后的 EKey'); /* 严格校验，避免把随机填充误判为成功 */
+  return text;
+}
+
+/* ---------------- 音频流密码 ---------------- */
+var RC4_FIRST_SEGMENT = 128;
+var RC4_SEGMENT = 5120;
+
+function MapCipher(key) { this.key = key; }
+MapCipher.prototype.mask = function (offset) {
+  var period = offset > 0x7FFF ? offset % 0x7FFF : offset;
+  var index = (period * period + 71214) % this.key.length;
+  var value = this.key[index];
+  var rotation = ((index & 7) + 4) % 8;
+  return ((value << rotation) | (value >> rotation)) & 0xFF;
+};
+MapCipher.prototype.decryptInPlace = function (buf, offset) {
+  for (var i = 0; i < buf.length; i++) buf[i] ^= this.mask(offset + i);
+};
+MapCipher.prototype.decrypt = function (input, offset) {
+  var out = new Uint8Array(input);
+  this.decryptInPlace(out, offset || 0);
+  return out;
+};
+
+function Rc4Cipher(key) {
+  this.key = key;
+  this.n = key.length;
+  this.box = new Array(this.n);
+  for (var i = 0; i < this.n; i++) this.box[i] = i & 0xFF;
+  var j = 0;
+  for (var i2 = 0; i2 < this.n; i2++) {
+    j = (j + this.box[i2] + key[i2]) % this.n;
+    var t = this.box[i2]; this.box[i2] = this.box[j]; this.box[j] = t;
+  }
+  this.hash = 1;
+  for (var i3 = 0; i3 < key.length; i3++) {
+    var value = key[i3];
+    if (value === 0) continue;
+    var next = Math.imul(this.hash, value) >>> 0;
+    if (next === 0 || next <= this.hash) break;
+    this.hash = next;
+  }
+}
+Rc4Cipher.prototype.segmentSkip = function (id) {
+  var seed = this.key[id % this.n];
+  var denominator = (id + 1) * seed;
+  if (denominator === 0) return 0;
+  var value = (this.hash / denominator) * 100;
+  if (!Number.isFinite(value)) return 0;
+  return Math.floor(value) % this.n;
+};
+Rc4Cipher.prototype.decryptInPlace = function (buf, offset) {
+  var fileOffset = offset;
+  var processed = 0;
+  var remaining = buf.length;
+  if (fileOffset < RC4_FIRST_SEGMENT) {
+    var size1 = Math.min(remaining, RC4_FIRST_SEGMENT - fileOffset);
+    for (var i = 0; i < size1; i++) {
+      var at = fileOffset + i;
+      buf[processed + i] ^= this.key[this.segmentSkip(at)];
+    }
+    fileOffset += size1; processed += size1; remaining -= size1;
+  }
+  if (remaining > 0 && fileOffset % RC4_SEGMENT !== 0) {
+    var size2 = Math.min(remaining, RC4_SEGMENT - (fileOffset % RC4_SEGMENT));
+    this.decryptSegment(buf, processed, size2, fileOffset);
+    fileOffset += size2; processed += size2; remaining -= size2;
+  }
+  while (remaining > RC4_SEGMENT) {
+    this.decryptSegment(buf, processed, RC4_SEGMENT, fileOffset);
+    fileOffset += RC4_SEGMENT; processed += RC4_SEGMENT; remaining -= RC4_SEGMENT;
+  }
+  if (remaining > 0) this.decryptSegment(buf, processed, remaining, fileOffset);
+};
+Rc4Cipher.prototype.decryptSegment = function (out, processed, size, fileOffset) {
+  var box = this.box.slice();
+  var j = 0, k = 0;
+  var skip = (fileOffset % RC4_SEGMENT) + this.segmentSkip(Math.floor(fileOffset / RC4_SEGMENT));
+  for (var i = -skip; i < size; i++) {
+    j = (j + 1) % this.n;
+    k = (box[j] + k) % this.n;
+    var t = box[j]; box[j] = box[k]; box[k] = t;
+    if (i >= 0) out[processed + i] ^= box[(box[j] + box[k]) % this.n];
+  }
+};
+Rc4Cipher.prototype.decrypt = function (input, offset) {
+  var out = new Uint8Array(input);
+  this.decryptInPlace(out, offset || 0);
+  return out;
+};
+
+function makeCipher(key) {
+  if (key.length > 300) return new Rc4Cipher(key);
+  if (key.length > 0) return new MapCipher(key);
+  throw new Error('最终音频密钥为空');
+}
+
+/* ---------------- MD5（增量式，用于与响应参考值比对） ---------------- */
+function md5Create() {
+  return { h: new Uint32Array([0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476]), buf: new Uint8Array(64), bufLen: 0, totalLen: 0 };
+}
+var MD5_K = new Uint32Array(64);
+var MD5_S = new Uint8Array(64);
+(function buildMd5Tables() {
+  var sPerRound = [[7, 12, 17, 22], [5, 9, 14, 20], [4, 11, 16, 23], [6, 10, 15, 21]];
+  for (var i = 0; i < 64; i++) {
+    MD5_K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0;
+    MD5_S[i] = sPerRound[(i / 16) | 0][i % 4];
+  }
+})();
+var __md5M = null;
+function md5Block(st, p, off) {
+  var M = __md5M || (__md5M = new Uint32Array(16));
+  for (var i = 0; i < 16; i++) {
+    M[i] = (p[off + i * 4] | (p[off + i * 4 + 1] << 8) | (p[off + i * 4 + 2] << 16) | (p[off + i * 4 + 3] << 24)) >>> 0;
+  }
+  var a = st.h[0], b = st.h[1], c = st.h[2], d = st.h[3];
+  for (var i2 = 0; i2 < 64; i2++) {
+    var f, g;
+    if (i2 < 16)      { f = (b & c) | (~b & d);  g = i2; }
+    else if (i2 < 32) { f = (d & b) | (~d & c);  g = (5 * i2 + 1) % 16; }
+    else if (i2 < 48) { f = b ^ c ^ d;            g = (3 * i2 + 5) % 16; }
+    else              { f = c ^ (b | ~d);         g = (7 * i2) % 16; }
+    var tmp = d;
+    d = c; c = b;
+    var sum = (a + f + MD5_K[i2] + M[g]) >>> 0;
+    var rot = MD5_S[i2];
+    b = (b + ((sum << rot) | (sum >>> (32 - rot)))) >>> 0;
+    a = tmp;
+  }
+  st.h[0] = (st.h[0] + a) >>> 0;
+  st.h[1] = (st.h[1] + b) >>> 0;
+  st.h[2] = (st.h[2] + c) >>> 0;
+  st.h[3] = (st.h[3] + d) >>> 0;
+}
+function md5Update(st, data) {
+  st.totalLen += data.length;
+  var off = 0;
+  if (st.bufLen > 0) {
+    var need = 64 - st.bufLen;
+    var take = Math.min(need, data.length);
+    st.buf.set(data.subarray(0, take), st.bufLen);
+    st.bufLen += take;
+    off = take;
+    if (st.bufLen === 64) { md5Block(st, st.buf, 0); st.bufLen = 0; }
+  }
+  while (off + 64 <= data.length) { md5Block(st, data, off); off += 64; }
+  if (off < data.length) {
+    st.buf.set(data.subarray(off), 0);
+    st.bufLen = data.length - off;
+  }
+}
+function md5Hex(st) {
+  var totalBits = st.totalLen * 8;
+  var padLen = (st.bufLen < 56) ? (56 - st.bufLen) : (120 - st.bufLen);
+  var tail = new Uint8Array(padLen + 8);
+  tail[0] = 0x80;
+  var lo = totalBits >>> 0;
+  var hi = Math.floor(totalBits / 4294967296) >>> 0;
+  for (var i = 0; i < 4; i++) tail[padLen + i] = (lo >>> (8 * i)) & 0xFF;
+  for (var j = 0; j < 4; j++) tail[padLen + 4 + j] = (hi >>> (8 * j)) & 0xFF;
+  md5Update(st, tail);
+  var hex = '';
+  for (var w = 0; w < 4; w++) {
+    var v = st.h[w];
+    for (var b = 0; b < 4; b++) hex += (((v >>> (8 * b)) & 0xFF) >> 4).toString(16) + ((v >>> (8 * b)) & 15).toString(16);
+  }
+  return hex;
+}
+
+/* ---------------- 文件头嗅探 ---------------- */
+function sniffAudio(data) {
+  function ascii(n) {
+    var s = '';
+    for (var i = 0; i < n && i < data.length; i++) s += String.fromCharCode(data[i]);
+    return s;
+  }
+  if (data.length >= 4 && ascii(4) === 'fLaC') return 'flac';
+  if (data.length >= 4 && ascii(4) === 'OggS') return 'ogg';
+  if (data.length >= 3 && ascii(3) === 'ID3') return 'mp3';
+  if (data.length >= 2 && data[0] === 0xFF && (data[1] & 0xE0) === 0xE0) return 'mp3';
+  if (data.length >= 4 && readU32BE(data, 0) === 0x1A45DFA3) return 'mkv';
+  return 'unknown';
+}
+
+/* ---------------- 密钥输入自动识别 ----------------
+ * 1) 纯 Hex（偶数长，≥32 字符）      → 视为最终音频密钥直接使用
+ * 2) 可通过 AES 解封（PKCS7+UTF8+Base64 校验通过）→ 按 en_ekey 全链处理
+ * 3) 直接可 Base64 解码并 EncV1 派生 → 视为解封后的明文 EKey
+ * ------------------------------------------------ */
+function deriveKeyAuto(input, platform) {
+  var cleaned = String(input).trim().replace(/^["'`]+/, '').replace(/["'`]+$/, '').trim();
+  if (!cleaned) throw new Error('请输入 EKey');
+  var hexCand = cleaned.replace(/[\s:]/g, '');
+  if (/^[0-9a-fA-F]+$/.test(hexCand) && hexCand.length % 2 === 0 && hexCand.length >= 32) {
+    var key = hexToBytes(hexCand);
+    return { key: key, path: 'Hex 最终音频密钥（跳过派生）', unwrappedText: null };
+  }
+  var lastErr = null;
+  try {
+    var text = unwrapEkey(cleaned, platform);
+    var key2 = deriveQmcKey(text);
+    return {
+      key: key2,
+      path: 'en_ekey → AES-256-CBC 解封（' + platform + ' AppKey）→ Base64 → EncV1 派生',
+      unwrappedText: text,
+    };
+  } catch (e) { lastErr = e; }
+  try {
+    var key3 = deriveQmcKey(cleaned);
+    return { key: key3, path: '明文 EKey → Base64 → EncV1 派生（未经 AES 解封）', unwrappedText: null };
+  } catch (e2) { /* 继续抛出首个错误 */ }
+  throw new Error('无法从输入派生密钥：' + (lastErr ? lastErr.message : '未知原因'));
+}
+</script>
+
+<script>
+/* ==================== UI 逻辑 ==================== */
+var $ = function (id) { return document.getElementById(id); };
+var ENC_TO_PLAIN = { mgg: 'ogg', mflac: 'flac' };
+var MIME = { flac: 'audio/flac', ogg: 'audio/ogg', mp3: 'audio/mpeg', mkv: 'video/x-matroska' };
+var state = {
+  file: null,
+  jsonItems: [],
+  selected: null,
+  expect: null,
+  running: false,
+  cancel: false,
+  lastUrl: null,
+};
+
+/* ---------- 浅色 / 深色模式：默认浅色，记忆用户主动选择 ---------- */
+(function initTheme() {
+  var toggle = $('themeToggle');
+  var icon = $('themeIcon');
+  var label = $('themeLabel');
+  var saved = null;
+  try { saved = localStorage.getItem('kugou-decrypt-theme'); } catch (e) { /* file:// 下禁用时仍可使用 */ }
+
+  function applyTheme(theme, persist) {
+    var dark = theme === 'dark';
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    icon.textContent = dark ? '🌙' : '☀️';
+    label.textContent = dark ? '深色模式' : '浅色模式';
+    toggle.setAttribute('aria-pressed', dark ? 'true' : 'false');
+    toggle.title = dark ? '切换为浅色模式' : '切换为深色模式';
+    if (persist) {
+      try { localStorage.setItem('kugou-decrypt-theme', dark ? 'dark' : 'light'); } catch (e) { /* 忽略存储限制 */ }
+    }
+  }
+
+  applyTheme(saved === 'dark' ? 'dark' : 'light', false);
+  toggle.addEventListener('click', function () {
+    var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    applyTheme(next, true);
+  });
+})();
+
+function log(msg, cls) {
+  var el = $('log');
+  var time = new Date().toTimeString().slice(0, 8);
+  el.textContent += '[' + time + '] ' + msg + '\n';
+  el.scrollTop = el.scrollHeight;
+  if (cls) {
+    var lines = el.textContent.split('\n');
+    lines[lines.length - 2] = '<span class="' + cls + '">' + lines[lines.length - 2] + '</span>';
+    el.innerHTML = lines.slice(0, -1).join('\n') + '\n';
+  }
+}
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function humanSize(n) {
+  if (n == null) return '—';
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+  if (n < 1073741824) return (n / 1048576).toFixed(2) + ' MB';
+  return (n / 1073741824).toFixed(2) + ' GB';
+}
+function readSlice(file, start, end) {
+  return new Promise(function (resolve, reject) {
+    var blob = file.slice(start, end);
+    if (blob.arrayBuffer) {
+      blob.arrayBuffer().then(function (b) { resolve(new Uint8Array(b)); }, reject);
+      return;
+    }
+    var fr = new FileReader();
+    fr.onload = function () { resolve(new Uint8Array(fr.result)); };
+    fr.onerror = function () { reject(new Error('文件读取失败')); };
+    fr.readAsArrayBuffer(blob);
+  });
+}
+function tick() { return new Promise(function (r) { setTimeout(r, 0); }); }
+
+/* ---------- 内置自检：MD5 RFC1321 向量 + AES-256 FIPS-197 向量 ---------- */
+(function selfTest() {
+  var el = $('selfTest');
+  try {
+    var vectors = [
+      ['', 'd41d8cd98f00b204e9800998ecf8427e'],
+      ['a', '0cc175b9c0f1b6a831c399e269772661'],
+      ['abc', '900150983cd24fb0d6963f7d28e17f72'],
+      ['message digest', 'f96b697d7cb7938d525a2f31aaf161d0'],
+      ['abcdefghijklmnopqrstuvwxyz', 'c3fcd3d76192e4007dfb496cca67e13b'],
+    ];
+    for (var i = 0; i < vectors.length; i++) {
+      var st = md5Create();
+      md5Update(st, new TextEncoder().encode(vectors[i][0]));
+      if (md5Hex(st) !== vectors[i][1]) throw new Error('MD5("' + vectors[i][0] + '") 向量不匹配');
+    }
+    var st2 = md5Create();
+    md5Update(st2, new TextEncoder().encode('1234567890'.repeat(8)));
+    if (md5Hex(st2) !== '57edf4a22be3c955ac49da2e2107b67a') throw new Error('MD5 80 字节向量不匹配');
+    var aesKey = new Uint8Array(32);
+    for (var k = 0; k < 32; k++) aesKey[k] = k;
+    var pt = aes256EcbDecryptBlock(aesKey, hexToBytes('8ea2b7ca516745bfeafc49904b496089'));
+    if (bytesToHex(pt) !== '00112233445566778899aabbccddeeff') throw new Error('AES-256 FIPS-197 向量不匹配');
+    el.textContent = '✓ 内置自检通过（MD5 / AES-256）';
+    el.classList.add('ok');
+    log('核心模块就绪：AES-256-CBC / TC-TEA / RC4-like / Map / MD5（纯 JS，本地运行）', 'dim');
+  } catch (e) {
+    el.textContent = '✗ 自检失败：' + e.message;
+    el.classList.add('bad');
+    log('内置自检失败：' + e.message, 'err');
+  }
+})();
+
+/* ---------- 文件选择 / 拖放 ---------- */
+function setupDrop(dropEl, inputEl, handler) {
+  dropEl.addEventListener('click', function () { inputEl.click(); });
+  inputEl.addEventListener('change', function () {
+    if (inputEl.files && inputEl.files[0]) handler(inputEl.files[0]);
+    inputEl.value = '';
+  });
+  dropEl.addEventListener('dragover', function (e) { e.preventDefault(); dropEl.classList.add('over'); });
+  dropEl.addEventListener('dragleave', function () { dropEl.classList.remove('over'); });
+  dropEl.addEventListener('drop', function (e) {
+    e.preventDefault();
+    dropEl.classList.remove('over');
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) handler(e.dataTransfer.files[0]);
+  });
+}
+document.addEventListener('dragover', function (e) { e.preventDefault(); });
+document.addEventListener('drop', function (e) { e.preventDefault(); });
+
+async function handleAudioFile(file) {
+  if (/\.json$/i.test(file.name)) { await importJsonFile(file); return; }
+  try {
+    var head = await readSlice(file, 0, 1);
+    if (head.length === 1 && (head[0] === 0x7B || head[0] === 0x5B)) { await importJsonFile(file); return; }
+  } catch (e) { /* 忽略嗅探失败，按音频处理 */ }
+  state.file = file;
+  clearResult();
+  var warn = '';
+  if (/\.(kgm|kgma|vpr|kgg)$/i.test(file.name)) {
+    warn = '<div class="errbox">提示：.' + file.name.split('.').pop() + ' 属于酷狗本地格式（KGM/KGG），本工具仅针对在线流 en_ekey + .mgg/.mflac 链路，可能无法解密。</div>';
+  }
+  $('fileInfo').hidden = false;
+  $('fileInfo').innerHTML =
+    '<div><span class="k">文件名</span><span class="mono">' + escapeHtml(file.name) + '</span></div>' +
+    '<div><span class="k">大小</span>' + humanSize(file.size) + '</div>' + warn;
+  log('已选择加密文件：' + file.name + '（' + humanSize(file.size) + '）');
+}
+
+/* ---------- JSON 响应导入 ---------- */
+function expectedPlainHash(item, quality) {
+  var trans = item.trans_param || {};
+  var q = String(quality);
+  if (q === '128' || q === '320') return trans['ogg_' + q + '_hash'] || null;
+  return item.hash || null;
+}
+function buildItems(doc) {
+  if (!doc || !Array.isArray(doc.data) || doc.data.length === 0) throw new Error('JSON 中缺少 data[0]');
+  var root = doc.data[0];
+  return [root].concat(root.relate_goods || []).map(function (item) {
+    var info = item.info || {};
+    return {
+      quality: String(item.quality != null ? item.quality : '?'),
+      status: item.status,
+      name: item.name || root.name || '',
+      plainExt: info.extname || '',
+      enExt: info.en_extname || '',
+      enSize: info.en_filesize != null ? info.en_filesize : null,
+      bitrate: info.bitrate != null ? info.bitrate : null,
+      ekey: info.en_ekey || '',
+      enHash: info.en_hash || null,
+      plainHash: expectedPlainHash(item, item.quality) || null,
+    };
+  });
+}
+async function importJsonFile(file) {
+  try {
+    var buf = await readSlice(file, 0, file.size);
+    var doc = JSON.parse(new TextDecoder('utf-8').decode(buf));
+    state.jsonItems = buildItems(doc);
+    state.selected = null;
+    state.expect = null;
+    renderJsonList();
+    log('已导入接口 JSON：' + file.name + '，共 ' + state.jsonItems.length + ' 个音质条目', 'ok');
+    for (var i = 0; i < state.jsonItems.length; i++) {
+      if (state.jsonItems[i].ekey) { selectItem(i); break; }
+    }
+  } catch (e) {
+    log('JSON 导入失败：' + e.message, 'err');
+  }
+}
+function renderJsonList() {
+  var wrap = $('jsonList');
+  wrap.hidden = false;
+  wrap.innerHTML = '';
+  var songName = '';
+  for (var i = 0; i < state.jsonItems.length; i++) {
+    if (state.jsonItems[i].name) { songName = state.jsonItems[i].name; break; }
+  }
+  if (songName) {
+    var d = document.createElement('div');
+    d.className = 'song-name';
+    d.textContent = '🎶 ' + songName;
+    wrap.appendChild(d);
+  }
+  state.jsonItems.forEach(function (item, idx) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'chip' + (state.selected === idx ? ' active' : '');
+    var size = item.enSize != null ? humanSize(item.enSize) : '未知大小';
+    var plainExt = item.plainExt || ENC_TO_PLAIN[item.enExt] || '?';
+    btn.innerHTML = '<span class="q">' + escapeHtml(item.quality) + '</span>' +
+      '<span class="d">' + escapeHtml(item.enExt || '?') + ' → ' + escapeHtml(plainExt) +
+      ' · ' + size + (item.bitrate ? ' · ' + item.bitrate + ' kbps' : '') +
+      (item.ekey ? '' : ' · 无 ekey') + '</span>';
+    if (!item.ekey || item.status === 0) { btn.disabled = true; }
+    else { btn.addEventListener('click', function () { selectItem(idx); }); }
+    wrap.appendChild(btn);
+  });
+}
+function selectItem(idx) {
+  var item = state.jsonItems[idx];
+  state.selected = idx;
+  state.expect = {
+    enHash: item.enHash,
+    plainHash: item.plainHash,
+    enExt: item.enExt || null,
+    plainExt: item.plainExt || ENC_TO_PLAIN[item.enExt] || null,
+    enSize: item.enSize,
+    name: item.name || null,
+    quality: item.quality,
+  };
+  $('ekey').value = item.ekey;
+  renderJsonList();
+  log('已填充音质 ' + item.quality + ' 的 en_ekey' + (item.enHash ? '（附带加密 MD5 ' + item.enHash.slice(0, 8) + '…）' : ''), 'dim');
+}
+
+/* ---------- 结果渲染 ---------- */
+function clearResult() {
+  $('cardResult').hidden = true;
+  $('errBox').hidden = true;
+  if (state.lastUrl) { URL.revokeObjectURL(state.lastUrl); state.lastUrl = null; }
+  $('player').hidden = true;
+  $('player').removeAttribute('src');
+  $('downloadBtn').hidden = true;
+  $('downloadBtn').removeAttribute('href');
+}
+function renderKeyInfo(derived) {
+  var type = derived.key.length > 300 ? 'RC4-like 分段流密码（密钥 >300B）' : 'Map XOR（密钥 ≤300B）';
+  var html =
+    '<div><span class="k">派生路径</span>' + escapeHtml(derived.path) + '</div>' +
+    '<div><span class="k">最终密钥</span>' + derived.key.length + ' 字节 · ' + type + '</div>' +
+    '<details><summary>查看最终密钥 Hex</summary><div class="keyhex">' + bytesToHex(derived.key) + '</div></details>';
+  if (derived.unwrappedText) {
+    html += '<details><summary>查看 AES 解封后的明文 EKey</summary><div class="keyhex">' + escapeHtml(derived.unwrappedText) + '</div></details>';
+  }
+  $('keyInfo').innerHTML = html;
+}
+function verifyRow(label, actual, expected, match) {
+  var cls = match === true ? 'ok' : match === false ? 'bad' : 'na';
+  var mark = match === true ? '✓' : match === false ? '✗' : '—';
+  return '<div class="vrow"><span class="vlabel">' + label + '</span>' +
+    '<span class="vval mono">' + escapeHtml(actual == null ? '—' : actual) + '</span>' +
+    '<span class="vmark ' + cls + '">' + mark + '</span>' +
+    '<span class="vexp muted mono">' + (expected != null ? '期望 ' + escapeHtml(String(expected)) : '') + '</span></div>';
+}
+function hexdump(bytes, maxRows) {
+  var rows = [];
+  for (var r = 0; r < maxRows; r++) {
+    var off = r * 16;
+    if (off >= bytes.length) break;
+    var hexPart = '', asciiPart = '';
+    for (var i = 0; i < 16; i++) {
+      if (i + off < bytes.length) {
+        var b = bytes[i + off];
+        hexPart += (b >> 4).toString(16) + (b & 15).toString(16) + ' ';
+        asciiPart += (b >= 0x20 && b < 0x7F) ? String.fromCharCode(b) : '.';
+      } else { hexPart += '   '; }
+      if (i === 7) hexPart += ' ';
+    }
+    var os = off.toString(16);
+    while (os.length < 8) os = '0' + os;
+    rows.push(os + '  ' + hexPart + ' |' + asciiPart + '|');
+  }
+  return rows.join('\n');
+}
+function suggestName(encryptedName, sniffed) {
+  var base = 'decrypted';
+  var sourceName = encryptedName;
+  var expectedExt = state.expect ? (state.expect.plainExt || ENC_TO_PLAIN[state.expect.enExt] || null) : null;
+  if (state.expect && state.expect.name) base = state.expect.name;
+  else if (sourceName) base = sourceName.replace(/\.[^.]+$/, '') || sourceName;
+  var ext = (sniffed && sniffed !== 'unknown') ? sniffed : (expectedExt || 'bin');
+  return base + '.' + ext;
+}
+function finishResult(res) {
+  var expect = state.expect || {};
+  var expectedFmt = expect.enExt ? ENC_TO_PLAIN[expect.enExt] : null;
+  var rows = '';
+  rows += verifyRow('格式', res.sniff, expectedFmt, expectedFmt ? res.sniff === expectedFmt : null);
+  rows += verifyRow('大小', humanSize(res.bytes), expect.enSize != null ? humanSize(expect.enSize) : null,
+    expect.enSize != null ? res.bytes === expect.enSize : null);
+  if (expect.enHash) {
+    rows += verifyRow('加密 MD5', res.encMd5 || '未校验', expect.enHash.toLowerCase(),
+      res.encMd5 ? res.encMd5 === expect.enHash.toLowerCase() : null);
+  } else {
+    rows += verifyRow('加密 MD5', res.encMd5 || '未校验', null, null);
+  }
+  if (expect.plainHash) {
+    rows += verifyRow('解密 MD5', res.decMd5 || '未校验', expect.plainHash.toLowerCase(),
+      res.decMd5 ? res.decMd5 === expect.plainHash.toLowerCase() : null);
+  } else {
+    rows += verifyRow('解密 MD5', res.decMd5 || '未校验', null, null);
+  }
+  $('verifyInfo').innerHTML = rows;
+  $('resTitle').textContent = (res.sniff === 'unknown' ? '未知格式' : res.sniff.toUpperCase()) +
+    ' · ' + humanSize(res.bytes) + ' · 用时 ' + res.elapsed.toFixed(1) + 's';
+  $('cardResult').hidden = false;
+  if (res.head) $('hexdump').textContent = hexdump(res.head, 4);
+  var name = suggestName(state.file && state.file.name, res.sniff);
+  var dl = $('downloadBtn');
+  dl.href = res.url;
+  dl.download = name;
+  dl.hidden = false;
+  dl.textContent = '⬇️ 保存 ' + name;
+  if (['flac', 'ogg', 'mp3'].indexOf(res.sniff) >= 0) {
+    var player = $('player');
+    player.src = res.url;
+    player.hidden = false;
+  }
+  $('cardResult').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  log('解密完成：' + res.sniff + '，' + humanSize(res.bytes) + '，用时 ' + res.elapsed.toFixed(1) + 's' +
+    (res.decMd5 ? '，解密 MD5 ' + res.decMd5 : ''), 'ok');
+}
+
+/* ---------- 解密主流程 ---------- */
+function updateProgress(done, total, t0) {
+  var pct = total ? (done / total) * 100 : 0;
+  $('progressBar').style.width = pct.toFixed(1) + '%';
+  var secs = (performance.now() - t0) / 1000;
+  var rate = secs > 0.3 ? ' · ' + (done / 1048576 / secs).toFixed(1) + ' MB/s' : '';
+  $('progressText').textContent = humanSize(done) + ' / ' + humanSize(total) + ' · ' + pct.toFixed(1) + '% · ' + secs.toFixed(1) + 's' + rate;
+}
+
+async function decryptRun(file, cipher, derived, opts) {
+  var CHUNK = 2 * 1024 * 1024;
+  var md5Enc = (opts.md5 && state.expect && state.expect.enHash) ? md5Create() : null;
+  var md5Dec = opts.md5 ? md5Create() : null;
+  var t0 = performance.now();
+  var head = null;
+  var sniffed = 'unknown';
+
+  if (opts.toDisk) {
+    var handle = await window.showSaveFilePicker({ suggestedName: opts.suggestedName });
+    var writable = await handle.createWritable();
+    try {
+      for (var off = 0; off < file.size; off += CHUNK) {
+        if (state.cancel) throw new Error('__CANCELLED__');
+        var end = Math.min(off + CHUNK, file.size);
+        var buf = await readSlice(file, off, end);
+        if (md5Enc) md5Update(md5Enc, buf);
+        if (!head) { head = buf.slice(0, Math.min(64, buf.length)); sniffed = sniffAudio(head.length >= 4 ? head : buf); }
+        cipher.decryptInPlace(buf, off);
+        if (md5Dec) md5Update(md5Dec, buf);
+        await writable.write(buf);
+        updateProgress(end, file.size, t0);
+        await tick();
+      }
+      await writable.close();
+    } catch (e) {
+      try { await writable.abort(); } catch (e2) { /* 忽略 */ }
+      throw e;
+    }
+    return {
+      url: null, bytes: file.size, sniff: sniffed, head: head,
+      decMd5: md5Dec ? md5Hex(md5Dec) : null,
+      encMd5: md5Enc ? md5Hex(md5Enc) : null,
+      elapsed: (performance.now() - t0) / 1000,
+      savedToDisk: true,
+    };
+  }
+
+  var chunks = [];
+  for (var off2 = 0; off2 < file.size; off2 += CHUNK) {
+    if (state.cancel) throw new Error('__CANCELLED__');
+    var end2 = Math.min(off2 + CHUNK, file.size);
+    var buf2 = await readSlice(file, off2, end2);
+    if (md5Enc) md5Update(md5Enc, buf2);
+    if (!head) { head = buf2.slice(0, Math.min(64, buf2.length)); }
+    cipher.decryptInPlace(buf2, off2);
+    if (md5Dec) md5Update(md5Dec, buf2);
+    chunks.push(buf2);
+    updateProgress(end2, file.size, t0);
+    await tick();
+  }
+  sniffed = sniffAudio(head && head.length >= 4 ? head : chunks[0]);
+  var blob = new Blob(chunks, { type: MIME[sniffed] || 'application/octet-stream' });
+  var url = URL.createObjectURL(blob);
+  state.lastUrl = url;
+  return {
+    url: url, bytes: file.size, sniff: sniffed, head: head,
+    decMd5: md5Dec ? md5Hex(md5Dec) : null,
+    encMd5: md5Enc ? md5Hex(md5Enc) : null,
+    elapsed: (performance.now() - t0) / 1000,
+    savedToDisk: false,
+  };
+}
+
+async function runDecrypt() {
+  if (state.running) return;
+  clearResult();
+  if (!state.file) { log('请先选择加密文件（步骤 1）', 'err'); return; }
+  var file = state.file;
+  if (file.size > 1610612736) { log('文件超过 1.5 GB，请改用 Node 脚本 kugou_decrypt.js 流式处理', 'err'); return; }
+  if (file.size > 400 * 1048576 && !$('optStream').checked) {
+    log('提示：文件较大，建议勾选「流式写入磁盘」以降低内存占用', 'warn');
+  }
+
+  var derived;
+  try {
+    derived = deriveKeyAuto($('ekey').value, $('platform').value);
+  } catch (e) {
+    log('密钥派生失败：' + e.message, 'err');
+    $('errBox').hidden = false;
+    $('errBox').textContent = '密钥派生失败：' + e.message;
+    return;
+  }
+  renderKeyInfo(derived);
+  log('密钥派生成功：' + derived.key.length + ' 字节（' + derived.path + '）');
+  var cipher;
+  try { cipher = makeCipher(derived.key); }
+  catch (e) { log('初始化解密器失败：' + e.message, 'err'); return; }
+
+  var wantStream = $('optStream').checked && ('showSaveFilePicker' in window);
+  var toDisk = wantStream;
+  var opts = {
+    md5: $('optMd5').checked,
+    toDisk: toDisk,
+    suggestedName: suggestName(file.name, null),
+  };
+
+  state.running = true;
+  state.cancel = false;
+  $('btnDecrypt').disabled = true;
+  $('btnCancel').hidden = false;
+  $('progressWrap').hidden = false;
+  $('progressText').textContent = '准备中…';
+  try {
+    var res;
+    try {
+      res = await decryptRun(file, cipher, derived, opts);
+    } catch (e) {
+      if (e && e.name === 'AbortError' && toDisk) {
+        log('已取消保存对话框，改为内存模式继续', 'warn');
+        opts.toDisk = false;
+        res = await decryptRun(file, cipher, derived, opts);
+      } else { throw e; }
+    }
+    if (res.savedToDisk) log('已流式写入磁盘', 'ok');
+    finishResult(res);
+  } catch (e) {
+    if (e && (e.message === '__CANCELLED__' || state.cancel)) {
+      log('已取消解密', 'warn');
+    } else {
+      log('解密失败：' + e.message, 'err');
+      $('errBox').hidden = false;
+      $('errBox').textContent = '解密失败：' + e.message;
+    }
+  } finally {
+    state.running = false;
+    $('btnDecrypt').disabled = false;
+    $('btnCancel').hidden = true;
+    $('progressWrap').hidden = true;
+  }
+}
+
+/* ---------- 事件绑定 ---------- */
+setupDrop($('drop'), $('fileAudio'), handleAudioFile);
+setupDrop($('btnJson'), $('fileJson'), importJsonFile);
+$('btnDecrypt').addEventListener('click', runDecrypt);
+$('btnCancel').addEventListener('click', function () { state.cancel = true; });
+$('ekey').addEventListener('keydown', function (e) {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runDecrypt(); }
+});
+if ('showSaveFilePicker' in window) {
+  $('wrapStream').hidden = false;
+  log('检测到 File System Access API：大文件可流式写入磁盘', 'dim');
+}
+log('提示：先选加密文件，再粘贴 en_ekey（或导入接口 JSON 自动填充），点击「解密」。', 'dim');
+</script>
+</body>
+</html>
