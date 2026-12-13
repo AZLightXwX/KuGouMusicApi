@@ -3099,6 +3099,40 @@ export function getModulesDefinitions(modulesPath: string, specificRoute: Record
  */
 export function createRequest(config: RequestConfig): Promise<any>;
 
+// ============================================================
+//  导出函数 —— 在线加密音频解密（来自 util/kugou_decrypt 模块）
+// ============================================================
+
+/** en_ekey 外层 AES 解封所用的平台 AppKey；当前实际验证样本为 lite。 */
+export type KugouDecryptPlatform = 'lite' | 'standard';
+
+/** AES 解封后的 EKey 数据。 */
+export interface UnwrappedEkey {
+  /** Base64 编码的明文 EKey，可传给 deriveQmcKey。 */
+  text: string;
+  /** text 的 Base64 解码结果。 */
+  raw: Buffer;
+}
+
+/** 解封接口返回的 info.en_ekey。 */
+export function unwrapEkey(enEkey: string | Buffer, platform?: KugouDecryptPlatform): UnwrappedEkey;
+
+/** 从明文 EKey 派生最终音频密钥，支持 EncV1 和 EncV2。 */
+export function deriveQmcKey(ekeyText: string | Buffer): Buffer;
+
+/** 使用最终音频密钥解密完整 .mgg/.mflac 数据，不修改输入 Buffer。 */
+export function decryptAudio(encrypted: Buffer | Uint8Array | ArrayBuffer, key: Buffer | Uint8Array): Buffer;
+
+/** 一步完成 en_ekey 解封、最终密钥派生及音频解密。 */
+export function decryptKugouAudio(
+  encrypted: Buffer | Uint8Array | ArrayBuffer,
+  enEkey: string | Buffer,
+  platform?: KugouDecryptPlatform
+): Buffer;
+
+/** 根据文件头识别解密后的音频格式。 */
+export function sniffAudio(data: Buffer | Uint8Array | ArrayBuffer): 'flac' | 'ogg' | 'mp3' | 'mkv' | 'unknown';
+
 /** CSCC lite 播放上报。duration 为真实播放毫秒数；d_sec/diff_sec 为秒。 */
 export interface UserListenReportParams extends CommonParams {
   event: 'start' | 'end';

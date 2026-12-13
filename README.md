@@ -275,6 +275,26 @@ $ node app.js --proxy=http://127.0.0.1:7890
 145. 概念版 - AI 免费听（场景取歌）
 146. 概念版 - AI 免费听（红心Radio / 小众Radio 取歌）
 
+### 在线加密音频解密（编程式）
+
+`main.js` 与 `util/index.js` 均导出 `/song/url/new` 在线加密音频的解密工具。以下示例将本地 `.mflac` 文件解密为 FLAC，不启动 HTTP 服务：
+
+```javascript
+const fs = require('fs');
+const { decryptKugouAudio, sniffAudio } = require('kugoumusicapi');
+
+const encrypted = fs.readFileSync('encrypted.mflac');
+const enEkey = '...'; // /song/url/new 响应中的 info.en_ekey
+const decrypted = decryptKugouAudio(encrypted, enEkey, 'lite');
+const format = sniffAudio(decrypted); // flac
+
+fs.writeFileSync(`decrypted.${format}`, decrypted);
+```
+
+也可以分步调用 `unwrapEkey()`、`deriveQmcKey()` 和 `decryptAudio()`。`decryptAudio()` 与 `decryptKugouAudio()` 均返回新的 `Buffer`，不会修改传入的加密数据。
+
+> 仅适用于该在线接口的 `en_ekey + .mgg/.mflac` 链路，不是本地 KGM/KGG 或 QQ 音乐同名文件的通用解密器。请仅处理自己有权访问和转换的资源。
+
 ## License
 
 [The MIT License (MIT)](https://github.com/MakcRe/KuGouMusicApi/blob/main/LICENSE)

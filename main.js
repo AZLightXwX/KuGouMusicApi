@@ -117,10 +117,13 @@ fs.readdirSync(path.join(__dirname, 'module'))
  * 2. `...require('./util/request')` — 底层请求工具
  *    - `createRequest()`: 创建 HTTP 请求
  *
- * 3. `...obj` — 所有 API 模块函数
+ * 3. `...require('./util/kugou_decrypt')` — 在线加密音频解密工具
+ *    - `decryptKugouAudio()`、`unwrapEkey()`、`deriveQmcKey()` 等
+ *
+ * 4. `...obj` — 所有 API 模块函数
  *    - 每个 module/*.js 文件对应一个同名函数
  *    - 如 `search`、`login_cellphone`、`song_url` 等
  *
  * @type {Record<string, any> & import("./server")}
  */
-module.exports = { ...require('./server'), ...require('./util/request'), ...obj };
+module.exports = { ...require('./server'), ...require('./util/request'), ...require('./util/kugou_decrypt'), ...obj };

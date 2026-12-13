@@ -40,6 +40,9 @@ const { signKey, signParams, signParamsKey, signCloudKey, signatureAndroidParams
 // ========== 概念版发现页卡片协议 ==========
 const discoveryCards = require('./discovery_cards');
 
+// ========== 在线加密音频解密 ==========
+const kugouDecrypt = require('./kugou_decrypt');
+
 // ========== 工具函数 ==========
 const { randomString, decodeLyrics, parseCookieString, cookieToJson, randomNumber, calculateMid, isUUIDv4 } = require('./util');
 
@@ -81,6 +84,9 @@ module.exports = {
   cryptoH5RsaEncryptHex,        // H5 概念版页面脚本 RSA 加密（自定义 PKCS1 块布局）
   playlistAesEncrypt,           // 歌单 AES 加密
   playlistAesDecrypt,           // 歌单 AES 解密
+
+  // --- 在线加密音频解密（/song/url/new 的 en_ekey + mgg/mflac） ---
+  ...kugouDecrypt,
 
   // --- 请求函数 ---
   createRequest,                // 创建 HTTP 请求
